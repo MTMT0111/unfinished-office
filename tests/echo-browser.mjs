@@ -40,16 +40,13 @@ try{
   const paper=await page.locator('#echo-canvas').evaluate(c=>c.toDataURL());await page.locator('#echo-keep').click();
   await page.waitForTimeout(1700);const star=await page.locator('#echo-canvas').evaluate(c=>c.toDataURL());assert.notEqual(star,paper);
   await page.locator('#echo-close').click();await press('ArrowDown');await page.waitForTimeout(180);assert.notDeepEqual(await board(),before);
-  await page.goto(process.env.APP_URL||'http://127.0.0.1:4188/');await page.locator('#sample-weather').click();await page.locator('#start').click();
+  await page.goto(process.env.APP_URL||'http://127.0.0.1:4188/');await page.locator('#sample-weather').click();await page.locator('#route-full').check();await page.locator('#start').click();
   for(let i=0;i<7;i++){
-    let collected=false;const route=await solve(levels[i],await board());assert(route);
-    for(const action of [...route,'listen']){
-      if(!collected&&await page.locator('#listen-echo').isVisible()){
-        await page.locator('#listen-echo').click();await page.locator('#echo-keep').click();await page.locator('#echo-close').click();collected=true;
-      }
-      if(action!=='listen')await press(action==='switch'?'x':{up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight'}[action]);
-    }
-    assert(collected,`Echo ${i} reachable during the actual puzzle`);await page.locator('#next-level').click();await page.locator('#memory-continue').click();
+    const route=await solve(levels[i],await board());assert(route);
+    for(const action of route)await press(action==='switch'?'x':{up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight'}[action]);
+    await page.locator('#next-level').click();await page.locator('#memory-write summary').click();await page.locator('#memory-note').fill(`走到第 ${i+1} 站时留下的独立回忆`);await page.locator('#memory-echo').click();
+    const note=await page.locator('#echo-material option').evaluateAll(options=>options.find(option=>option.textContent.includes('个人留言'))?.value);assert.notEqual(note,undefined);
+    await page.locator('#echo-material').selectOption(note);await page.locator('#echo-keep').click();await page.locator('#echo-close').click();await page.locator('#memory-continue').click();
   }
   assert.equal(await page.locator('#app').getAttribute('data-state'),'waiting');await page.locator('#lamp').click();await page.locator('#echo-tab').click();assert.equal(await page.locator('#result-echo-stars button').count(),7);
   await page.screenshot({path:path.join(out,'echo-seven-stars.png'),fullPage:true});

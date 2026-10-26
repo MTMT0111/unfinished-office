@@ -21,7 +21,7 @@ try{
   for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert(await page.locator('#farewell-ritual').evaluate(d=>d.scrollWidth<=d.clientWidth));}
   await page.screenshot({path:path.join(out,'ritual-signature.png'),fullPage:true});
   await page.locator('#ritual-close').click();await page.locator('#open-settings').click();await page.locator('#settings-reduced').uncheck();await page.locator('#game-settings .primary').click();
-  await page.locator('#begin-ritual').click();await page.locator('#ritual-next').click();assert.equal(await state(),'fading');
+  await page.locator('#begin-ritual').click();await page.locator('#ritual-next').click();await page.waitForFunction(()=>document.getElementById('app').dataset.state==='fading');
   await page.waitForTimeout(6500);await page.screenshot({path:path.join(out,'ritual-lanterns.png'),fullPage:true});
   await page.waitForFunction(()=>document.getElementById('app').dataset.state==='done'&&!document.getElementById('download').disabled);
   await page.locator('[data-result-page=ritual]').click();assert((await page.locator('#ritual-receipt').innerText()).includes('<十年的我>'));assert((await page.locator('#ritual-receipt').innerText()).includes('未完成的，就停在这里'));assert((await page.locator('#journey-stats').innerText()).includes('0 / 7'));

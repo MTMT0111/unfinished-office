@@ -108,12 +108,12 @@ export async function readFolderFiles(files:File[],signal:AbortSignal):Promise<P
   return collect(root,files.map(file=>({path:file.webkitRelativePath.split('/').slice(1).join('/'),getFile:async()=>file})),['只读取所选文件夹中的少量文本，不执行代码。'],signal);
 }
 export function localIdentity(project:Project):Identity{
-  const readme=project.files.find(f=>/^readme/i.test(f.path.split('/').at(-1)!));
-  const result=parseInput('',readme?.text||'','readme');
+  const description=project.origin==='text'?project.files[0]:project.files.find(f=>/^readme/i.test(f.path.split('/').at(-1)!));
+  const result=parseInput('',description?.text||'',project.origin==='text'?'user':'readme');
   result.sourceFiles=project.files.map(file=>({...file}));
   if(!result.facts.name.value)result.facts.name={value:project.label,source:'project',evidence:'所选项目名称',confirmed:false};
   result.facts.name.value=take(result.facts.name.value,40);
-  if(readme?.truncated){result.facts.completed={value:'',source:null,evidence:'',confirmed:false};result.facts.unfinished={value:'',source:null,evidence:'',confirmed:false};}
+  if(description?.truncated){result.facts.completed={value:'',source:null,evidence:'',confirmed:false};result.facts.unfinished={value:'',source:null,evidence:'',confirmed:false};}
   result.prop=suggestProp(take(project.files.map(file=>`${file.path}\n${file.text}`).join('\n'),12000));
   const manifest=project.files.find(file=>file.path==='package.json');
   if(manifest&&!manifest.truncated){
@@ -128,7 +128,7 @@ export function localIdentity(project:Project):Identity{
 async function github(path:string,signal:AbortSignal):Promise<any>{
   try{
   const response=await fetch('https://api.github.com'+path,{signal:AbortSignal.any([signal,AbortSignal.timeout(20000)]),headers:{Accept:'application/vnd.github+json'}});
-  if(!response.ok)throw new Error(response.status===404?'没有找到公开仓库或 README；私有仓库请改选本地文件夹。':response.status===403||response.status===429?'GitHub 请求受限，请稍后重试或改选本地文件夹。':'GitHub 暂时无法读取，请重试或粘贴 README。');
+  if(!response.ok)throw new Error(response.status===404?'没有找到公开仓库，请核对链接；私有仓库需打开本机完整版并登录有权限的账号。':response.status===403||response.status===429?'GitHub 请求受限，请稍后重试或改选本地文件夹。':'GitHub 暂时无法读取，请重试或粘贴 README。');
   const reader=response.body?.getReader();if(!reader)throw new Error('GitHub 返回了空响应。');
   const chunks:Uint8Array[]=[];let size=0;
   while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>1024*1024){await reader.cancel();throw new Error('GitHub 返回内容过大，请改选本地项目。');}chunks.push(value);}

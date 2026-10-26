@@ -16,13 +16,20 @@ async function runGitHub(args,options={}){
   catch(error){if(error.code==='ENOENT')throw Object.assign(new Error('GitHub CLI 未安装。'),{status:503});throw error;}
 }
 const githubLoginArgs=['auth','status','--active','--hostname','github.com'];
-function validLogin(runner){return runner(githubLoginArgs).then(()=>true,()=>false);}
 function commandJson(text){try{return JSON.parse(text);}catch{throw new Error('GitHub 返回格式无效，请重试。');}}
 function publicSearchArgs(query){return ['search','repos','--limit','6','--json','fullName,description,isPrivate','--visibility','public','--',query];}
 function searchResult(items){return (Array.isArray(items)?items:[]).flatMap(item=>{
   if(typeof item?.fullName!=='string'||!repoName(item.fullName))return [];
   return [{name:item.fullName,description:String(item.description||'暂无介绍').slice(0,160),private:Boolean(item.isPrivate)}];
 });}
+function githubFailure(error,authenticated=false){
+  const status=Number(error.status)||Number(String(error.stderr||error.message||'').match(/(?:HTTP\s*|status[:= ]+)(\d{3})/i)?.[1])||502;
+  if(status===404)return {status,error:authenticated?'没有找到仓库或记录，或当前账号没有访问权限。请核对仓库链接。':'没有找到公开仓库或记录。请核对链接；如果它是私有仓库，请先登录有权限的 GitHub 账号。'};
+  if(status===401)return {status,error:'GitHub 登录已失效。公开项目可退出登录后读取；私有项目请重新登录。'};
+  if(status===429||status===403&&(error.rateLimited||/rate limit/i.test(String(error.stderr||error.message||''))))return {status:429,error:authenticated?'GitHub 请求额度已用完或请求过快，请稍后重试。':'GitHub 匿名请求额度已用完或请求过快。请稍后重试，也可登录提高额度。'};
+  if(status===403)return {status,error:'GitHub 拒绝了这次访问。请检查仓库权限或组织访问限制，再重试。'};
+  return {status:502,error:'暂时无法连接或读取 GitHub，请检查网络后重试；已有材料仍会保留。'};
+}
 export function endpoint(value){
   let url;try{url=new URL(value);}catch{throw new Error('API 地址无效，请填写完整的 HTTPS 地址。');}
   const local=['127.0.0.1','localhost','[::1]'].includes(url.hostname);
@@ -31,7 +38,7 @@ export function endpoint(value){
   url.pathname=pathname.endsWith('/chat/completions')?pathname:pathname+'/chat/completions';
   return url.toString();
 }
-export function createApp({fetchImpl=fetch,ghRun=runGitHub,analysisTimeouts=ANALYSIS_TIMEOUTS,config={base:process.env.PROJECT_API_BASE||DEFAULT_BASE,model:process.env.PROJECT_API_MODEL||DEFAULT_MODEL,key:process.env.DEEPSEEK_API_KEY||''}}={}){
+export function createApp({fetchImpl=fetch,ghRun=runGitHub,analysisTimeouts=ANALYSIS_TIMEOUTS,githubTimeoutMs=25000,config={base:process.env.PROJECT_API_BASE||DEFAULT_BASE,model:process.env.PROJECT_API_MODEL||DEFAULT_MODEL,key:process.env.DEEPSEEK_API_KEY||''}}={}){
   let active=0,analysisId=0;const recent=[];
   const app=http.createServer(async(req,res)=>{
     const host=req.headers.host||'',origin=req.headers.origin;
@@ -47,32 +54,68 @@ export function createApp({fetchImpl=fetch,ghRun=runGitHub,analysisTimeouts=ANAL
     if(url.pathname.startsWith('/api/github/')){
       if(req.headers['x-project-review']!=='1')return json(405,{error:'请从项目页面发起请求。'});
       if(url.pathname==='/api/github/status'&&req.method==='GET'){
-        try{await ghRun(githubLoginArgs);return json(200,{available:true,loggedIn:true});}
-        catch(error){return json(error.code==='ENOENT'?503:200,{available:error.code!=='ENOENT',loggedIn:false});}
+        const signal=AbortSignal.timeout(githubTimeoutMs);
+        try{await ghRun(githubLoginArgs,{signal});return json(200,{available:true,loggedIn:true,publicAccess:true,authSource:'github-cli'});}
+        catch(error){return json(200,{available:error.code!=='ENOENT'&&error.status!==503,loggedIn:false,publicAccess:true,authSource:'anonymous'});}
       }
       if(url.pathname==='/api/github/login'&&req.method==='POST'){
         if(!req.headers['content-type']?.startsWith('application/json'))return json(405,{error:'请从项目页面发起登录。'});
-        if(await validLogin(ghRun))return json(200,{loggedIn:true});
+        const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),githubTimeoutMs);
+        res.on('close',()=>{if(!res.writableEnded)controller.abort();});
+        try{await ghRun(githubLoginArgs,{signal:controller.signal});if(res.destroyed)return;return json(200,{loggedIn:true});}
+        catch(error){
+          if(res.destroyed)return;
+          if(controller.signal.aborted)return json(504,{error:'GitHub 登录状态检查超时，请重试。公开项目无需登录。'});
+          if(error.code==='ENOENT'||error.status===503)return json(503,{error:'公开仓库无需登录。读取私有仓库时，请先安装 GitHub CLI，再点击登录。'});
+        }finally{clearTimeout(timer);}
         const terminal=spawn('cmd.exe',['/c','start','GitHub 登录','cmd.exe','/k','gh auth login --hostname github.com --web'],{cwd:root,stdio:'ignore',windowsHide:true});
         terminal.on('error',()=>{});terminal.unref();
         return json(202,{opened:true});
       }
       if(req.method!=='GET'||!['/api/github/search','/api/github/repo','/api/github/commits','/api/github/commit'].includes(url.pathname))return json(404,{error:'接口不存在。'});
-      const controller=new AbortController();res.on('close',()=>{if(!res.writableEnded)controller.abort();});
+      const controller=new AbortController();let timedOut=false,authenticated=false,loginExpired=false;
+      const timer=setTimeout(()=>{timedOut=true;controller.abort();},githubTimeoutMs);
+      res.on('close',()=>{if(!res.writableEnded)controller.abort();});
+      const publicJson=async route=>{
+        const response=await fetchImpl('https://api.github.com/'+route,{signal:controller.signal,redirect:'error',headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}});
+        if(!response.ok){
+          const rateLimited=response.status===429||response.headers.get('x-ratelimit-remaining')==='0'||Boolean(response.headers.get('retry-after'));
+          await response.body?.cancel();throw Object.assign(new Error('GitHub request failed'),{status:response.status,rateLimited});
+        }
+        const reader=response.body?.getReader();if(!reader)throw new Error('Empty GitHub response');
+        const chunks=[];let size=0;
+        while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>2*1024*1024){await reader.cancel();throw new Error('GitHub response too large');}chunks.push(value);}
+        return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      };
+      const githubJson=async(route,args=['api',route])=>{
+        if(authenticated){
+          try{return commandJson(await ghRun(args,{signal:controller.signal}));}
+          catch(error){if(controller.signal.aborted||githubFailure(error,true).status!==401)throw error;authenticated=false;loginExpired=true;}
+        }
+        return publicJson(route);
+      };
+      const responseAuth=()=>({authSource:authenticated?'github-cli':'anonymous',...(loginExpired?{notice:'当前登录已失效，已改为读取公开项目；私有项目请重新登录。'}:{})});
       try{
-        await ghRun(githubLoginArgs,{signal:controller.signal});
-      }catch(error){
-        if(controller.signal.aborted)return;
-        return json(error.code==='ENOENT'||error.status===503?503:401,{error:error.code==='ENOENT'?'请安装 GitHub CLI 后重试。':'GitHub 未连接或登录已失效。'});
-      }
-      try{
+        try{await ghRun(githubLoginArgs,{signal:controller.signal});authenticated=true;}
+        catch{controller.signal.throwIfAborted();}
         if(url.pathname==='/api/github/search'){
           const query=url.searchParams.get('q')?.trim()||'';
           if(!query||query.length>120||/[\u0000-\u001f]/.test(query))return json(400,{error:'请输入仓库名或关键词。'});
-          const [accessibleText,publicText]=await Promise.all([
-            ghRun(['api','--paginate','--slurp','/user/repos?per_page=100&sort=updated'],{signal:controller.signal}),
-            ghRun(publicSearchArgs(query),{signal:controller.signal}),
-          ]);
+          const publicSearch=async()=>{
+            const data=await publicJson('search/repositories?per_page=6&q='+encodeURIComponent(query));
+            if(!Array.isArray(data.items))throw new Error('Invalid repository search response');
+            return json(200,{repositories:searchResult(data.items.map(item=>({fullName:item.full_name,description:item.description,isPrivate:item.private}))),...responseAuth()});
+          };
+          if(!authenticated)return await publicSearch();
+          let accessibleText,publicText;
+          try{[accessibleText,publicText]=await Promise.all([
+              ghRun(['api','--paginate','--slurp','/user/repos?per_page=100&sort=updated'],{signal:controller.signal}),
+              ghRun(publicSearchArgs(query),{signal:controller.signal}),
+            ]);}
+          catch(error){
+            if(controller.signal.aborted||githubFailure(error,true).status!==401)throw error;
+            authenticated=false;loginExpired=true;return await publicSearch();
+          }
           const terms=query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
           const accessible=commandJson(accessibleText).flat().filter(repo=>{
             const text=`${repo.full_name||''} ${repo.description||''} ${repo.language||''}`.toLocaleLowerCase();
@@ -80,36 +123,35 @@ export function createApp({fetchImpl=fetch,ghRun=runGitHub,analysisTimeouts=ANAL
           }).slice(0,6).map(repo=>({name:repo.full_name,description:String(repo.description||'暂无介绍').slice(0,160),private:Boolean(repo.private)}));
           const results=[...accessible,...searchResult(commandJson(publicText))];
           const seen=new Set();
-          return json(200,{repositories:results.filter(item=>{const key=item.name.toLowerCase();if(seen.has(key))return false;seen.add(key);return true;}).slice(0,12)});
+          return json(200,{repositories:results.filter(item=>{const key=item.name.toLowerCase();if(seen.has(key))return false;seen.add(key);return true;}).slice(0,12),...responseAuth()});
         }
         const name=repoName(url.searchParams.get('name')||'');
         if(!name)return json(400,{error:'仓库名称格式无效。'});
         const route='repos/'+name.split('/').map(encodeURIComponent).join('/');
         if(url.pathname==='/api/github/commits'){
           let until;try{until=historyUntil(url.searchParams.get('before')||'');}catch(error){return json(400,{error:error.message});}
-          const commits=commandJson(await ghRun(['api','-X','GET',route+'/commits','-f','per_page=40',...(until?['-f','until='+until]:[])],{signal:controller.signal}));
-          return json(200,{commits:normalizeMilestones(commits,name)});
+          const commits=await githubJson(route+'/commits?per_page=40'+(until?'&until='+encodeURIComponent(until):''),['api','-X','GET',route+'/commits','-f','per_page=40',...(until?['-f','until='+until]:[])]);
+          return json(200,{commits:normalizeMilestones(commits,name),...responseAuth()});
         }
         if(url.pathname==='/api/github/commit'){
           const sha=url.searchParams.get('sha')||'';
           if(!/^[a-f\d]{40}$/i.test(sha))return json(400,{error:'请选择完整的提交记录。'});
-          const data=commandJson(await ghRun(['api',route+'/commits/'+sha],{signal:controller.signal}));
+          const data=await githubJson(route+'/commits/'+sha);
           const commit=normalizeMilestones([data],name)[0];
           if(!commit||commit.sha!==sha.toLowerCase())throw new Error('提交记录不匹配。');
-          return json(200,{commit});
+          return json(200,{commit,...responseAuth()});
         }
-        const meta=commandJson(await ghRun(['api',route],{signal:controller.signal}));
+        const meta=await githubJson(route);
         let readme;
-        try{readme=commandJson(await ghRun(['api',route+'/readme'],{signal:controller.signal}));}
-        catch(error){if(controller.signal.aborted)throw error;}
-        return json(200,{project:githubProject(name,meta,readme,true)});
+        try{readme=await githubJson(route+'/readme');}
+        catch(error){if(controller.signal.aborted||githubFailure(error,authenticated).status!==404)throw error;}
+        return json(200,{project:githubProject(name,meta,readme,authenticated),...responseAuth()});
       }catch(error){
+        if(res.destroyed)return;
+        if(timedOut)return json(504,{error:'GitHub 读取超时，请重试或选择本地文件夹。已有材料仍会保留。'});
         if(controller.signal.aborted)return;
-        if(error.status===503)return json(503,{error:error.message});
-        if(error.code==='ENOENT')return json(503,{error:'请安装 GitHub CLI 后重试。'});
-        const missing=url.pathname==='/api/github/repo';
-        return json(missing?404:502,{error:missing?'没有找到仓库，或当前账号无权访问。':url.pathname.startsWith('/api/github/commit')?'无法读取 GitHub 提交记录，请稍后重试。':'GitHub 搜索失败，请重试。'});
-      }
+        const failure=githubFailure(error,authenticated);return json(failure.status,{error:failure.error});
+      }finally{clearTimeout(timer);controller.abort();}
     }
     if(url.pathname==='/api/analyze'){
       if(req.method!=='POST'||req.headers['x-project-review']!=='1'||!req.headers['content-type']?.startsWith('application/json'))return json(405,{error:'请从项目页面发起分析。'});
@@ -138,7 +180,7 @@ export function createApp({fetchImpl=fetch,ghRun=runGitHub,analysisTimeouts=ANAL
         trace={id:++analysisId,host:new URL(target).hostname,model,startedAt:Date.now(),stage:'',characters:0};recent.push(trace);if(recent.length>5)recent.shift();progress('connecting');
         abort.signal.throwIfAborted();activity();
         totalTimer=setTimeout(()=>timeout(trace.characters?'API 等待已达 '+Math.ceil(analysisTimeouts.total/60000)+' 分钟，本次分析已停止。材料已保留，可稍后重试。':'API 在 '+Math.ceil(analysisTimeouts.total/60000)+' 分钟内没有返回档案正文，可能仍在排队。材料已保留，可稍后重试或手动整理。'),analysisTimeouts.total);
-        const response=await fetchImpl(target,{method:'POST',redirect:'error',signal:abort.signal,headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`},body:JSON.stringify({model,messages:[{role:'system',content:analysisPrompt},{role:'user',content:JSON.stringify(project)}],response_format:{type:'json_object'},max_tokens:6200,stream:true,...(new URL(target).hostname==='api.deepseek.com'?{thinking:{type:'disabled'}}:{})})});
+        const response=await fetchImpl(target,{method:'POST',redirect:'error',signal:abort.signal,headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`},body:JSON.stringify({model,messages:[{role:'system',content:analysisPrompt},{role:'user',content:JSON.stringify(project)}],response_format:{type:'json_object'},max_tokens:8200,stream:true,...(new URL(target).hostname==='api.deepseek.com'?{thinking:{type:'disabled'}}:{})})});
         activity();trace.httpStatus=response.status;
         if(!response.ok){await response.body?.cancel();throw new Error(response.status===401?'API 密钥无效，请重新填写。':response.status===402?'API 余额不足，请在服务商处检查余额。':response.status===429?'API 请求受限，请稍后再试。':`API 请求失败（${response.status}），请检查地址、模型或稍后重试。`);}
         progress('waiting');const content=await readCompletion(response,activity,progress);abort.signal.throwIfAborted();

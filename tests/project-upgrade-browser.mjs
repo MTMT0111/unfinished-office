@@ -1,0 +1,104 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {levels,solve} from '../src/game.ts';
+
+const require=createRequire(import.meta.url);
+const {chromium}=require(process.env.PLAYWRIGHT_PATH||'C:/Users/Muton/AppData/Local/Programs/unfinished-office-tools/node_modules/playwright');
+const out=path.resolve(import.meta.dirname,'../output/playwright');fs.mkdirSync(out,{recursive:true});
+const browser=await chromium.launch({executablePath:process.env.EDGE_PATH||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});
+const page=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce',acceptDownloads:true});
+const errors=[];page.on('pageerror',error=>errors.push(error.message));
+const state=()=>page.locator('#app').getAttribute('data-state');
+const pixels=selector=>page.locator(selector).evaluate(canvas=>{
+  const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data,colors=new Set();
+  for(let i=0;i<data.length;i+=4)colors.add(`${data[i]},${data[i+1]},${data[i+2]},${data[i+3]}`);
+  return {colors:colors.size,image:canvas.toDataURL()};
+});
+const noOverflow=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Page must fit viewport');
+const shot=name=>page.screenshot({path:path.join(out,name+'.png'),fullPage:true});
+try{
+  await page.goto(process.env.APP_URL||'http://127.0.0.1:4188');
+  await page.locator('#sample-weather').click();
+  assert(await page.locator('#route-one').isChecked());
+  assert.equal(await page.locator('#project-showcase').getAttribute('data-project-family'),'weather');
+  const weather=await pixels('#project-showcase canvas');assert(weather.colors>12);
+  await page.locator('#project-showcase .showcase-source-link').first().click();
+  assert(await page.locator('#project-showcase .showcase-source-text').isVisible());
+  assert((await page.locator('#project-showcase .showcase-source-text').innerText()).includes('天气'));
+  await page.locator('#project-showcase .showcase-originals summary').click();
+  await shot('project-weather-desktop');
+  for(const width of [320,390,1280]){
+    await page.setViewportSize({width,height:844});await noOverflow();
+    if(width===390)await shot('project-weather-mobile');
+  }
+  await page.locator('#start').click();const weatherScene=await pixels('#stage');assert(weatherScene.colors>40);
+  await page.locator('#skip').click();await page.locator('#lamp').click();await page.locator('#new-project').click();
+  await page.locator('#sample-novel').click();
+  assert.equal(await page.locator('#project-showcase').getAttribute('data-project-family'),'writing');
+  const novel=await pixels('#project-showcase canvas');assert(novel.colors>12);assert.notEqual(novel.image,weather.image);
+  await shot('project-novel-desktop');
+  await page.locator('[data-preflight=heart]').click();await page.locator('#edit-facts summary').click();
+  await page.locator('#edit-name').fill('写给海边朋友的一本旅行小说');
+  await page.locator('[data-preflight=project]').click();
+  assert.equal(await page.locator('#project-showcase .showcase-name').innerText(),'写给海边朋友的一本旅行小说');
+  assert.notEqual((await pixels('#project-showcase canvas')).image,novel.image,'Same family reflects changed project materials');
+  await page.locator('#start').click();const novelScene=await pixels('#stage');assert(novelScene.colors>40);assert.notEqual(novelScene.image,weatherScene.image);
+  await shot('project-novel-game');
+  await page.locator('#skip').click();await page.locator('#lamp').click();await page.locator('#new-project').click();
+  await page.locator('#sample-weather').click();
+  const fixture=await page.evaluate(()=>{
+    const c=document.createElement('canvas');c.width=240;c.height=120;const x=c.getContext('2d');x.fillStyle='#8bbdac';x.fillRect(0,0,240,120);x.fillStyle='#182a31';x.font='22px sans-serif';x.fillText('TEST IMAGE',30,65);return c.toDataURL().split(',')[1];
+  });
+  await page.locator('#project-photos').setInputFiles([{name:'image-a.png',mimeType:'image/png',buffer:Buffer.from(fixture,'base64')},{name:'image-b.png',mimeType:'image/png',buffer:Buffer.from(fixture,'base64')}]);
+  await page.locator('#project-showcase .showcase-gallery img').waitFor();
+  assert(await page.locator('#project-showcase .showcase-gallery img').evaluate(image=>image.complete&&image.naturalWidth>0));
+  await page.locator('#project-showcase [data-photo="1"]').click();assert((await page.locator('#project-showcase figcaption').innerText()).includes('image-b.png'));
+  await page.locator('#project-showcase .showcase-photo-expand').click();assert.equal(await page.locator('#project-showcase .showcase-photo-expand').getAttribute('aria-expanded'),'true');
+  await page.setViewportSize({width:320,height:740});await noOverflow();
+  await page.locator('#clear-photos').click();assert.equal(await page.locator('#project-showcase img').count(),0);
+  await page.setViewportSize({width:1280,height:900});await page.locator('#start').click();
+  const board=JSON.parse(await page.locator('#app').getAttribute('data-board')),route=await solve(levels[0],board);assert(route);
+  await page.locator('#stage').focus();
+  for(const action of route)await page.keyboard.press({up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight',switch:'x'}[action]);
+  assert.equal(await state(),'cleared');await page.locator('#next-level').click();assert.equal(await state(),'memory');
+  await page.locator('#memory-echo').click();
+  const fileIndex=await page.locator('#echo-material option').evaluateAll(options=>options.findIndex(option=>option.textContent.includes('文件原文')));assert(fileIndex>=0);
+  await page.locator('#echo-material').selectOption(String(fileIndex));
+  const original=await page.locator('#echo-text').innerText(),source=await page.locator('#echo-source').innerText();
+  assert(original.includes('天气'));assert(source.includes('README.md'));
+  await page.locator('[name=echo-kind][value=carry]').check();
+  await page.locator('#echo-reflection').fill('星'.repeat(121));assert(await page.locator('#echo-keep').isDisabled());
+  const reflection='带走第一次做成它的勇气。<em id="echo-injection">留下</em>';
+  await page.locator('#echo-reflection').fill(reflection);assert(await page.locator('#echo-keep').isEnabled());
+  for(const width of [320,390,1280]){
+    await page.setViewportSize({width,height:740});await noOverflow();
+    assert(await page.locator('#echo-dialog').evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth));
+    if(width===390)await shot('echo-choice-mobile');
+  }
+  await page.locator('#echo-keep').click();assert(await page.locator('#echo-material').isDisabled());
+  assert.equal(await page.locator('#echo-text').innerText(),original);await page.locator('#echo-close').click();
+  await page.locator('#memory-continue').click();assert.equal(await state(),'waiting');await page.locator('#lamp').click();assert.equal(await state(),'done');
+  await page.locator('#echo-tab').click();await page.locator('[data-echo-filter=kept]').click();assert(await page.locator('#echo-filter-empty').isVisible());
+  await page.locator('[data-echo-filter=carry]').click();assert.equal(await page.locator('#result-echo-stars button:visible').count(),1);
+  await page.locator('#result-echo-stars button:visible').click();assert(await page.locator('#echo-material').isDisabled());assert.equal(await page.locator('#echo-reflection').inputValue(),reflection);
+  await page.locator('[name=echo-kind][value=unresolved]').check();await page.locator('#echo-update').click();assert.equal(await page.locator('#echo-text').innerText(),original);assert.equal(await page.locator('#echo-source').innerText(),source);
+  await page.locator('#echo-close').click();assert(await page.locator('#echo-filter-empty').isVisible());
+  await page.locator('[data-echo-filter=unresolved]').click();assert.equal(await page.locator('#result-echo-stars button:visible').count(),1);
+  const atlas=await pixels('#echo-atlas-canvas');assert(atlas.colors>12);await shot('echo-atlas-desktop');
+  await page.setViewportSize({width:390,height:844});await noOverflow();await shot('echo-atlas-mobile');
+  const downloaded=page.waitForEvent('download');await page.locator('#save-book').click();const book=await downloaded;const filename=path.join(out,'project-upgrade-book.html');await book.saveAs(filename);
+  const html=fs.readFileSync(filename,'utf8');assert(html.includes('还牵挂什么'));assert(html.includes('README.md'));assert(html.includes('&lt;em id=&quot;echo-injection&quot;&gt;'));
+  const saved=await browser.newPage();await saved.goto(new URL('file:///'+filename.replaceAll('\\','/')).href);await saved.locator('[data-echo-kind=unresolved] summary').click();assert.equal(await saved.locator('#echo-injection').count(),0);assert((await saved.locator('body').innerText()).includes(reflection));await saved.close();
+  await page.waitForFunction(()=>!document.getElementById('download').disabled);
+  const previewPixels=()=>page.locator('#memorial-preview').evaluate(image=>{const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;canvas.getContext('2d').drawImage(image,0,0);return canvas.toDataURL();});
+  const previousPreview=await previewPixels();
+  await page.locator('[data-result-page=memories]').click();await page.locator('#memory-album button').first().click();assert.equal(await state(),'memory');
+  await page.locator('#memory-echo').click();await page.locator('[name=echo-kind][value=kept]').check();await page.locator('#echo-update').click();
+  assert(await page.locator('#download').isDisabled(),'Editing a star from a reopened memory invalidates the old PNG');
+  await page.locator('#echo-close').click();await page.locator('#memory-continue').click();assert.equal(await state(),'done');
+  await page.waitForFunction(()=>!document.getElementById('download').disabled);assert.notEqual(await previewPixels(),previousPreview,'PNG must reflect the changed constellation');
+  assert.deepEqual(errors,[]);
+  console.log('Project upgrade passed: distinct project canvases and sources, live edits, image controls, real one-stop puzzle, source selection, three categories, notes, immutable snapshot, filtering, escaped downloadable book, responsive canvases and dialogs.');
+}catch(error){await shot('project-upgrade-failure');throw error;}finally{await browser.close();}

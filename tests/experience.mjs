@@ -11,12 +11,12 @@ const state=()=>page.locator('#app').getAttribute('data-state'),board=()=>page.l
 const shot=name=>page.screenshot({path:path.join(out,name+'.png'),fullPage:true});
 try{
   await page.goto(process.env.APP_URL||'http://127.0.0.1:4188/');await page.locator('#sample-weather').click();
-  assert(await page.locator('#preflight-project').isVisible());assert(await page.locator('#preflight-heart').isHidden());assert((await page.locator('#project-media pre').innerText()).includes('# 天气 App'));
+  assert(await page.locator('#preflight-project').isVisible());assert(await page.locator('#preflight-heart').isHidden());await page.locator('#project-showcase .showcase-originals summary').click();assert((await page.locator('#project-showcase pre').innerText()).includes('# 天气 App'));
   const fixture=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=640;c.height=360;const x=c.getContext('2d');x.fillStyle='#18394e';x.fillRect(0,0,640,360);x.fillStyle='#eed4a0';x.font='28px sans-serif';x.fillText('WEATHER / PROJECT SNAPSHOT',40,70);x.font='70px sans-serif';x.fillText('BEIJING',40,175);x.font='22px sans-serif';x.fillStyle='#add9d3';x.fillText('A memory from our project · test fixture',40,270);return c.toDataURL('image/png').split(',')[1];});
   await page.locator('#project-photos').setInputFiles({name:'天气卡片-测试截图.png',mimeType:'image/png',buffer:Buffer.from(fixture,'base64')});
-  await page.waitForFunction(()=>document.querySelectorAll('#project-media img').length===1);await shot('experience-project-originals');
+  await page.waitForFunction(()=>document.querySelectorAll('#project-showcase img').length===1);await shot('experience-project-originals');
   await page.locator('#project-photos').setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('invalid')});
-  await page.waitForFunction(()=>!document.getElementById('project-photos').disabled);assert.equal(await page.locator('#project-media img').count(),1);assert((await page.locator('#photo-status').innerText()).length>0);
+  await page.waitForFunction(()=>!document.getElementById('project-photos').disabled);assert.equal(await page.locator('#project-showcase img').count(),1);assert((await page.locator('#photo-status').innerText()).length>0);
   await page.locator('[data-preflight=heart]').click();await page.locator('#farewell-intent').selectOption('completed');await page.locator('#regret-details summary').click();await page.locator('#project-regret').fill('谢谢一起做项目的伙伴。');
   await page.locator('[data-preflight=scene]').click();await page.locator('#departure-city').fill('北京');await page.locator('#departure-season').selectOption('snow');await page.locator('#preview-city').click();assert((await page.locator('#destination-caption').innerText()).includes('北京'));await shot('experience-destination');
   await page.locator('#start').click();assert.equal(await state(),'playing');const initial=await board();
@@ -44,7 +44,7 @@ try{
   assert(await page.locator('.theatre').isHidden());assert.equal(await page.locator('#result-letter-text').innerText(),letter);await shot('experience-ticket');
   const stats=await page.locator('#journey-stats').innerText();await page.locator('#replay-ceremony').click();assert.equal(await state(),'fading');await page.locator('#skip-ceremony').click();assert.equal(await state(),'done');assert.equal(await page.locator('#journey-stats').innerText(),stats);assert.equal(await page.locator('#result-letter-text').innerText(),letter);
   for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
-  await page.locator('[data-result-page=project]').click();assert(await page.locator('#result-ticket').isHidden());assert.equal(await page.locator('#result-media img').count(),1);assert((await page.locator('#result-media pre').innerText()).includes('# 天气 App'));
+  await page.locator('[data-result-page=project]').click();assert(await page.locator('#result-ticket').isHidden());assert.equal(await page.locator('#result-showcase img').count(),1);await page.locator('#result-showcase .showcase-originals summary').click();assert((await page.locator('#result-showcase pre').innerText()).includes('# 天气 App'));
   await page.locator('[data-result-page=memories]').click();assert(await page.locator('#album-empty').isVisible());
   const event=page.waitForEvent('download');await page.locator('#save-book').click();const download=await event;await download.saveAs(path.join(out,'experience-book.html'));
   const html=fs.readFileSync(path.join(out,'experience-book.html'),'utf8');assert(html.includes('天气卡片-测试截图.png'));assert(html.includes('北京 · 瑞雪'));assert(html.includes('城市灯语已点亮'));assert(html.includes('# 天气 App'));assert(html.includes('&lt;这段经历&gt;已经值得珍藏。'));

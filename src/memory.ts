@@ -5,7 +5,7 @@ import { diaryLines } from './journal.ts';
 import { commitUrl } from './project.ts';
 import { destinationCaption } from './destination.ts';
 import { relicRows } from './relics.ts';
-import {echoRows} from './echo.ts';
+import {echoRows,echoKinds,echoCategoryLabels,classifyEcho,echoSourceLabel} from './echo.ts';
 import {ritualLines} from './ritual.ts';
 
 export const keepsakes=[
@@ -137,7 +137,13 @@ export function memoryBookHtml(identity:Identity,journey:Journey,cover:string):s
   const projectMedia=identity.facts.name.confirmed&&(originals||photos)?`<details><summary>带来的项目原件</summary><div class="inside">${photos}${originals}</div></details>`:'';
   const relics=relicRows(identity,journey);
   const relicHtml=relics.length?`<section class="bookmark"><h2>亲手收好的项目遗物</h2>${relics.map(item=>`<article><h3>${item.label} · ${escape(item.path)}</h3><p>${escape(item.subject)}</p><small>${escape(item.source)}</small>${item.url?`<p><a href="${escape(item.url)}" target="_blank" rel="noopener noreferrer">原始提交 ↗</a></p>`:''}${item.note?`<p>我的补记：${escape(item.note)}</p>`:''}</article>`).join('')}</section>`:'';
-  const echoes=echoRows(journey),echoHtml=echoes.length?`<section class="bookmark"><h2>回声星图 · 亲手收下的光</h2><p>星光记得这些片段，不代表项目已经完成。</p>${echoes.map(echo=>`<details><summary>${escape(echo.title)}</summary><div class="inside"><pre>${escape(echo.text)}</pre><small>${escape(echo.source)}</small>${echo.url?`<p><a href="${escape(echo.url)}" target="_blank" rel="noopener noreferrer">原始提交 ↗</a></p>`:''}</div></details>`).join('')}</section>`:'';
+  const echoes=echoRows(journey),echoHtml=echoes.length?`<section class="bookmark"><h2>回声星图</h2><p>整理资料和留言，不代表项目完成度。</p>${echoKinds.map(kind=>{
+    const rows=echoes.filter(echo=>classifyEcho(echo)===kind);if(!rows.length)return '';
+    return `<section data-echo-kind="${kind}"><h3>${echoCategoryLabels[kind]}</h3>${rows.map(echo=>{
+      const reflection=take(echo.reflection?.trim()??'',120),url=echo.url&&/^https:\/\/github\.com\/[^/?#]+\/[^/?#]+\/commit\/[a-f0-9]{7,64}$/i.test(echo.url)?echo.url:undefined;
+      return `<details><summary>${escape(echo.title)}</summary><div class="inside"><pre>${escape(echo.text)}</pre><small>${escape(echoSourceLabel(echo))}</small>${reflection?`<p>我的注记：${escape(reflection)}</p>`:''}${url?`<p><a href="${escape(url)}" target="_blank" rel="noopener noreferrer">原始提交 ↗</a></p>`:''}</div></details>`;
+    }).join('')}</section>`;
+  }).join('')}</section>`:'';
   const letter=validateFarewellNote(journey.farewellNote??'');
   const letterHtml=letter?`<aside class="bookmark"><small>你留给项目的短信</small><p>${escape(letter)}</p></aside>`:'';
   const receipt=ritualLines(journey),receiptHtml=receipt.length?`<section class="bookmark"><h2>告别记 · 亲手封存</h2>${receipt.map(line=>`<p>${escape(line)}</p>`).join('')}<small>这是你的告别记录，不是项目完工证明。</small></section>`:'';

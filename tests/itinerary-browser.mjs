@@ -9,7 +9,7 @@ const browser=await chromium.launch({executablePath:process.env.EDGE_PATH||'C:/P
 const page=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
 const state=()=>page.locator('#app').getAttribute('data-state');
 try{
-  await page.goto(process.env.APP_URL||'http://127.0.0.1:4188/');await page.locator('#sample-weather').click();assert(await page.locator('#route-full').isChecked());await page.locator('#route-one').check();
+  await page.goto(process.env.APP_URL||'http://127.0.0.1:4188/');await page.locator('#sample-weather').click();assert(await page.locator('#route-one').isChecked());
   for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
   await page.screenshot({path:path.join(out,'itinerary-choice.png'),fullPage:true});
   await page.locator('[data-preflight=heart]').click();await page.locator('#farewell-intent').selectOption('release');await page.locator('#start').click();assert.equal(await state(),'playing');assert.equal(await page.locator('#app').getAttribute('data-itinerary'),'one');

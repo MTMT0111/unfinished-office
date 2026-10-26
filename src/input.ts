@@ -23,6 +23,11 @@ export type GitMilestone = {
   changes?:GitChange[]; limited?:boolean;
   diary?:{text:string;path:string;quote:string}[];
 };
+export type ReportObservation = {
+  category:'purpose'|'flow'|'structure'|'tech'|'status';
+  kind:'description'|'implementation'|'plan';
+  text:string; path:string; quote:string;
+};
 export type Identity = {
   demo: boolean;
   facts: Record<Field, Fact>;
@@ -36,6 +41,7 @@ export type Identity = {
   photos?: {name:string;src:string}[];
   keywords?: { text:string; evidence:string; category:'purpose'|'built'|'next'|'tech' }[];
   milestones?: GitMilestone[];
+  report?: ReportObservation[];
   review?: { summary: string; items: { text:string; evidence:string }[]; limits:string[] };
 };
 

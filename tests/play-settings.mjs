@@ -5,6 +5,7 @@ import {createRequire} from 'node:module';
 import {levels,newBoard,solve} from '../src/game.ts';
 const require=createRequire(import.meta.url),{chromium}=require(process.env.PLAYWRIGHT_PATH||'C:/Users/86137/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
 const out=path.resolve(import.meta.dirname,'../verification');process.env.TEMP=path.join(out,'browser-temp');process.env.TMP=process.env.TEMP;
+fs.mkdirSync(process.env.TEMP,{recursive:true});
 const browser=await chromium.launch({executablePath:process.env.EDGE_PATH||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});
 const page=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
 const state=()=>page.locator('#app').getAttribute('data-state'),board=()=>page.locator('#app').getAttribute('data-board');
@@ -12,7 +13,7 @@ const waitState=value=>page.waitForFunction(s=>document.getElementById('app').da
 const keys={up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight',switch:'x'};
 const shot=name=>page.screenshot({path:path.join(out,name+'.png'),fullPage:true});
 try{
-  await page.goto(process.env.APP_URL||'http://127.0.0.1:4188/');await page.locator('#sample-weather').click();await page.locator('[data-preflight=heart]').click();
+  await page.goto(process.env.APP_URL||'http://127.0.0.1:4188/');await page.locator('#sample-weather').click();await page.locator('#route-full').check();await page.locator('[data-preflight=heart]').click();
   assert.equal(await page.locator('#farewell-intent').inputValue(),'undecided');
   await page.locator('#farewell-intent').selectOption('completed');assert((await page.locator('#farewell-intent-note').innerText()).includes('庆祝'));
   for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));const box=await page.locator('#farewell-intent').boundingBox();assert(box.height>=44);if(width===390)await shot('journey-intent-mobile');}

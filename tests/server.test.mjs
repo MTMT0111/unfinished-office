@@ -118,7 +118,7 @@ test('GitHub 登录态只在本地服务使用，可搜索私有仓库并读取 
     throw new Error('unexpected GitHub CLI call');
   };
   const url=await serve(t,fetch,undefined,ghRun),headers={'X-Project-Review':'1'};
-  const status=await (await fetch(url+'/api/github/status',{headers})).json();assert.deepEqual(status,{available:true,loggedIn:true});
+  const status=await (await fetch(url+'/api/github/status',{headers})).json();assert.deepEqual(status,{available:true,loggedIn:true,publicAccess:true,authSource:'github-cli'});
   const results=await (await fetch(url+'/api/github/search?q=garden',{headers})).json();
   assert.deepEqual(results.repositories.map(item=>[item.name,item.private]),[['org/shelf',true],['org/site',false]]);
   const loaded=await (await fetch(url+'/api/github/repo?name=org%2Fshelf',{headers})).json();

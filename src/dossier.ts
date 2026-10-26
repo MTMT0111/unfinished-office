@@ -1,5 +1,6 @@
 import { sourceLabel, type Identity, type Field } from './input.ts';
 import { commitEvidence, diaryLines } from './journal.ts';
+import {renderProjectReport} from './project-report.ts';
 
 export type Keyword = { text:string; evidence:string; category:'purpose'|'built'|'next'|'tech' };
 export const categoryNames={purpose:'想做什么',built:'已经留下',next:'资料中的待办',tech:'使用技术'};
@@ -22,6 +23,7 @@ export function dossier(identity:Identity):Keyword[]{
 
 export function renderDossier(container:HTMLElement,identity:Identity,discardDiary?:(sha:string)=>void){
   container.replaceChildren();const keywords=dossier(identity);
+  renderProjectReport(container,identity);
   if(identity.milestones?.length){
     const history=document.createElement('section');history.className='dossier-history';
     const heading=document.createElement('h3');heading.textContent='我们走过的几页';

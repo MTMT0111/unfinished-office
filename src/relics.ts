@@ -11,9 +11,20 @@ export function relicFiles(identity:Identity,index:number){
   return index===0&&!identity.milestones?.length?(identity.sourceFiles??[]).slice(0,3).map(file=>({...file,patch:false})):[];
 }
 export function patchExcerpt(patch:string,side:'before'|'after'):string {
+  let before=0,after=0,inHunk=false;
   return patch.split(/\r?\n/).flatMap(line=>{
-    if(line.startsWith('@@'))return ['⋯ 改动区块 ⋯'];
-    if(line.startsWith('+++')||line.startsWith('---')||line.startsWith('\\'))return [];
+    const hunk=line.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
+    if(hunk){before=Number(hunk[2]??1);after=Number(hunk[4]??1);inHunk=before>0||after>0;return ['⋯ 改动区块 ⋯'];}
+    if(line.startsWith('diff ')){inHunk=false;return [];}
+    if(line.startsWith('\\'))return [];
+    // Inside a hunk, +++count is an added ++count, not a file header.
+    // Counts also identify the next file's headers in a plain unified diff.
+    if(!inHunk&&/^(?:\+\+\+|---)[ \t]/.test(line))return [];
+    if(inHunk){
+      if(line.startsWith(' ')||line.startsWith('-'))before--;
+      if(line.startsWith(' ')||line.startsWith('+'))after--;
+      if(before<=0&&after<=0)inHunk=false;
+    }
     if(line.startsWith(side==='before'?'+':'-'))return [];
     return /^[ +\-]/.test(line)?[line.slice(1)]:[];
   }).join('\n').trim()||'这份差异片段没有提供这一侧的文本。';

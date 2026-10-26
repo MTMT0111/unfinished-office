@@ -4,7 +4,9 @@ import { keepsakeTopic } from './memory.ts';
 import { drawCity, drawFireworks } from './destination.ts';
 import { relicRows } from './relics.ts';
 import {drawConstellation} from './echo.ts';
-import {drawLandmarks,drawAtmosphere} from './landscape.ts';
+import {drawLandmarks,drawAtmosphere,drawProjectLandmarks} from './landscape.ts';
+import {projectProfile,type ProjectProfile} from './project-profile.ts';
+import {renderOpening} from './opening-scene.ts';
 
 export const WIDTH=384,HEIGHT=240,CELL=24,OX=84,OY=35;
 export const ease=(v:number)=>{const t=Math.max(0,Math.min(1,v));return t*t*(3-2*t);};
@@ -17,6 +19,8 @@ export type Pulse={point:Point;at:number;kind:'light'|'packed'};
 export type StationRipple={x:number;y:number;at:number;kind:'water'|'memory'};
 const colors={night:'#14182c',ink:'#1d2436',cream:'#f5eada',gold:'#efc785',mint:'#8ec9b5',rose:'#ce8c95'};
 const backgrounds=new Map<number,HTMLCanvasElement>();
+const profiles=new WeakMap<Identity,ProjectProfile>();
+function sceneProfile(identity:Identity){let profile=profiles.get(identity);if(!profile){profile=projectProfile(identity);profiles.set(identity,profile);}return profile;}
 function rect(c:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,color:string){c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),w,h);}
 function tree(c:CanvasRenderingContext2D,x:number,y:number,size:number,tint:string){
   rect(c,x-2,y,4,size*.8,'#343447');
@@ -136,17 +140,19 @@ function prop(c:CanvasRenderingContext2D,id:Identity,x:number,y:number){
     case 'record':r(-5,-7,10,14,'#242d42');r(-7,-5,14,10,'#242d42');r(-2,-2,5,5,colors.rose);r(0,0,1,1,colors.gold);break;
   }
 }
-function person(c:CanvasRenderingContext2D,id:Identity,kind:'you'|'ghost',x:number,y:number,time:number,walking:number,active:boolean,cheer=false,carryProp=true){
+function person(c:CanvasRenderingContext2D,id:Identity,kind:'you'|'ghost',x:number,y:number,time:number,walking:number,active:boolean,cheer=false,carryProp=true,greeting?:number){
   c.save();c.translate(Math.round(x),Math.round(y));
   rect(c,-8,5,17,4,'#283c3f');
   const bob=kind==='ghost'?Math.sin(time*2.8)*1.3:-Math.sin(walking*Math.PI)*2;
-  c.translate(0,Math.round(bob));
+  const happy=greeting!==undefined,hop=happy?Math.sin(greeting*Math.PI)*3:0;
+  c.translate(0,Math.round(bob-hop));
   if(kind==='ghost'){
     const cream=id.palette==='lavender'?'#e1d2ed':id.palette==='mint'?'#d4e9dc':colors.cream;
     rect(c,-5,-15,11,3,cream);rect(c,-8,-12,17,14,cream);rect(c,-6,2,4,3,cream);rect(c,1,2,4,3,cream);rect(c,6,1,3,2,cream);
     rect(c,6,-10,3,10,'#b9acbf');rect(c,-5,-5,2,1,colors.rose);rect(c,4,-5,2,1,colors.rose);
-    const blink=time%4.3>4.08;rect(c,-4,-9,2,blink?1:3,colors.ink);rect(c,3,-9,2,blink?1:3,colors.ink);
-    if(cheer){rect(c,-12,-11,5,3,cream);rect(c,9,-14,4,3,cream);}else rect(c,-11,-3,4,3,cream);
+    const blink=time%4.3>4.08;rect(c,-4,-9,2,happy||blink?1:3,colors.ink);rect(c,3,-9,2,happy||blink?1:3,colors.ink);
+    if(happy){rect(c,-5,-8,1,1,colors.ink);rect(c,5,-8,1,1,colors.ink);rect(c,-1,-4,3,1,colors.rose);}
+    if(cheer||happy){rect(c,-12,-11,5,3,cream);rect(c,9,-14+(happy?Math.round(Math.sin(greeting*12)*2):0),4,3,cream);}else rect(c,-11,-3,4,3,cream);
     if(id.accessory==='hat'){rect(c,-6,-19,12,4,'#685b78');rect(c,-9,-15,18,2,colors.gold);}
     if(id.accessory==='bow'){rect(c,-3,-1,3,3,colors.rose);rect(c,1,-1,3,3,colors.rose);}
     if(!cheer&&carryProp)prop(c,id,12,-1);
@@ -159,12 +165,27 @@ function person(c:CanvasRenderingContext2D,id:Identity,kind:'you'|'ghost',x:numb
   if(active){rect(c,-2,-28,5,2,kind==='you'?colors.gold:colors.mint);rect(c,-1,-26,3,2,kind==='you'?colors.gold:colors.mint);rect(c,0,-24,1,1,kind==='you'?colors.gold:colors.mint);}
   c.restore();
 }
-export function drawScene(c:CanvasRenderingContext2D,id:Identity,board:Board,index:number,time:number,motion?:Motion,options:{won?:boolean;reduced?:boolean;hint?:Point;dark?:number;journey?:Journey;pickupAt?:number;guides?:Point[];pulses?:Pulse[];selectedParcel?:number}={}){
+function greetingHearts(c:CanvasRenderingContext2D,x:number,y:number,phase:number){
+  c.save();c.globalAlpha=Math.min(1,(1-phase)*3);
+  for(let i=0;i<3;i++){
+    const hx=x-13+i*12,hy=y-25-Math.round(phase*12)+(i%2)*5;
+    rect(c,hx,hy,2,2,i===1?colors.gold:colors.rose);rect(c,hx+3,hy,2,2,i===1?colors.gold:colors.rose);
+    rect(c,hx,hy+2,5,1,i===1?colors.gold:colors.rose);rect(c,hx+1,hy+3,3,1,i===1?colors.gold:colors.rose);rect(c,hx+2,hy+4,1,1,i===1?colors.gold:colors.rose);
+  }
+  c.restore();
+}
+export function drawCompanionPortrait(c:CanvasRenderingContext2D,id:Identity,phase?:number){
+  c.clearRect(0,0,48,48);c.imageSmoothingEnabled=false;
+  person(c,id,'ghost',23,31,0,0,false,false,false,phase);
+  if(phase!==undefined)greetingHearts(c,24,31,phase);
+}
+export function drawScene(c:CanvasRenderingContext2D,id:Identity,board:Board,index:number,time:number,motion?:Motion,options:{won?:boolean;reduced?:boolean;hint?:Point;dark?:number;journey?:Journey;pickupAt?:number;guides?:Point[];pulses?:Pulse[];selectedParcel?:number;companion?:number}={}){
   const level=levels[index];c.imageSmoothingEnabled=false;
   let bg=backgrounds.get(index);if(!bg){bg=document.createElement('canvas');bg.width=WIDTH;bg.height=HEIGHT;background(bg.getContext('2d')!,index);backgrounds.set(index,bg);}
   c.drawImage(bg,0,0);const clock=options.reduced?0:time;
   if(id.destination)drawCity(c,id.destination,clock,true);
   drawLandmarks(c,level.theme);drawAtmosphere(c,level,board,clock);
+  drawProjectLandmarks(c,sceneProfile(id),index,clock,board.found);
   const r=(x:number,y:number,w:number,h:number,color:string)=>rect(c,x,y,w,h,color);
   for(let y=1;y<level.map.length;y++)for(let x=1;x<8;x++){
     const t=tile(level,{x,y}),px=OX+x*CELL,py=OY+y*CELL;
@@ -216,7 +237,8 @@ export function drawScene(c:CanvasRenderingContext2D,id:Identity,board:Board,ind
   for(const {kind,p,walking} of actors){
     if(!options.reduced&&walking>0&&walking<1){c.save();c.globalAlpha=(1-walking)*.4;r(p.x-7,p.y+7,3,1,kind==='ghost'?colors.mint:colors.gold);r(p.x+6,p.y+8,2,1,kind==='ghost'?colors.mint:colors.gold);c.restore();}
     const bump=!options.reduced&&kind===board.active&&motion?.bump?Math.sin(Math.min(1,(time-motion.at)/.18)*Math.PI)*3:0;
-    person(c,id,kind,p.x+bump*(motion?.bump?.x??0),p.y+bump*(motion?.bump?.y??0),clock,walking,board.active===kind,options.won);
+    person(c,id,kind,p.x+bump*(motion?.bump?.x??0),p.y+bump*(motion?.bump?.y??0),clock,walking,board.active===kind,options.won,true,kind==='ghost'?options.companion:undefined);
+    if(kind==='ghost'&&options.companion!==undefined)greetingHearts(c,p.x,p.y,options.companion);
   }
   if(level.theme==='garden'&&board.lit.length){
     for(let i=0;i<board.lit.length*3;i++){const x=i<3?43+i*9:318+(i-3)*9,y=147-(i%3)*7;r(x,y,2,11,'#709b84');r(x-3,y+4,4,2,colors.mint);r(x+1,y+1,4,2,colors.mint);r(x-1,y-2,4,3,i%2?colors.rose:colors.gold);}
@@ -249,32 +271,10 @@ export function drawScene(c:CanvasRenderingContext2D,id:Identity,board:Board,ind
 }
 
 export function drawOpening(c:CanvasRenderingContext2D,id:Identity,time:number,journey=false){
-  const r=(x:number,y:number,w:number,h:number,color:string)=>rect(c,x,y,w,h,color);
-  const door=ease((time-1.2)/.9),suitcase=ease((time-2)/1.4),ghost=ease((time-3.3)/1),arrival=ease((time-5.1)/1.4),light=ease((time-7.2)/1.2),pages=ease((time-8.7)/1.4);
-  c.imageSmoothingEnabled=false;r(0,0,WIDTH,HEIGHT,'#10182b');
-  for(let i=0;i<45;i++)r((i*67+19)%384,(i*29+9)%105,1,i%5===0?3:1,i%4===0?'#8da8c1':'#405573');
-  r(278,22,27,27,'#b9cbd3');r(273,27,37,17,'#b9cbd3');r(273,22,17,16,'#10182b');
-  for(let i=0;i<9;i++){const x=i*49-12;r(x,91,35,75,'#17243a');r(x+6,104,4,6,i%3===0?'#d9b878':'#344c68');r(x+19,119,4,6,'#344c68');}
-  r(32,43,106,62,'#405166');r(36,47,98,54,'#162b40');r(42,54,84,3,'#86a9bc');r(43,62,34,23,'#31485f');
-  r(47,68,25,3,'#78adbd');r(47,75,21,2,'#bc8d8e');r(47,82,27,2,'#87b9a8');
-  for(let i=0;i<5;i++){const reached=pages>i/5&&(!journey||i<(id.milestones?.length??0));r(82+i*9,67,5,5,reached?colors.gold:'#46586c');if(reached)r(83+i*9,68,2,2,colors.cream);}
-  r(79,91,48,2,'#536d80');r(91,94,35,2,'#536d80');r(111,105,6,42,'#687287');
-  r(241,88,47,77,'#26364b');r(246,92,37,69,'#53677a');r(250+door*26,96,31-door*27,61,'#17263d');r(251+door*25,124,2,3,'#efc785');
-  r(0,164,384,76,'#26334a');r(0,168,384,3,'#51627a');r(0,207,384,3,'#8a7780');r(0,221,384,2,'#8a7780');
-  for(let x=0;x<384;x+=18)r(x,210,8,27,'#172136');
-  r(317,92,3,69,'#667389');r(309,91,19,4,'#d7b26f');r(313,95,11,5,'#f3d69b');
-  if(light){c.save();c.globalAlpha=.16*light;c.fillStyle='#f1c879';c.beginPath();c.moveTo(311,100);c.lineTo(269,169);c.lineTo(365,169);c.lineTo(324,100);c.fill();c.restore();r(310,88,16,4,'#ffe3a3');}
-  const caseX=410+(282-410)*suitcase;travelCase(c,[],caseX,174,id);
-  c.save();c.globalAlpha=ghost;person(c,id,'ghost',caseX+28,162,time,0,false,ghost>.92);c.restore();
-  const youX=-18+(137+18)*arrival;person(c,id,'you',youX,170,time,arrival<1?time%1:0,false,arrival>.92&&ghost>.92);
-  if(arrival>.82&&ghost>.8){prop(c,id,211,162);for(let i=0;i<6;i++)star(c,185+i*11,142+(i%2)*7,i%2?colors.gold:colors.mint,.65);}
-  for(let i=0;i<12;i++){const y=(i*23+time*34)%155;r(20+(i*47)%350,y,1,5,'#47617f');}
-  if(pages>.2)for(let i=0;i<4;i++){const fly=ease((time-8.7-i*.12)/.7);r(146+i*13,105-fly*30,8,10,'#e8ddc7');r(148+i*13,107-fly*30,4,1,'#9da9a7');}
-  r(0,0,384,9,'#080e1b');r(0,231,384,9,'#080e1b');
-  if(time<.35){c.fillStyle=`rgba(8,14,27,${1-ease(time/.35)})`;c.fillRect(0,0,384,240);}
+  renderOpening(c,id,time,journey,person);
 }
 
-export function drawFarewell(c:CanvasRenderingContext2D,id:Identity,time:number,dark=0,journey?:Journey,departure=0,selected?:number,ripples:StationRipple[]=[],rippleTime=time,settled=false,cinematic=false){
+export function drawFarewell(c:CanvasRenderingContext2D,id:Identity,time:number,dark=0,journey?:Journey,departure=0,selected?:number,ripples:StationRipple[]=[],rippleTime=time,settled=false,cinematic=false,companion?:number){
   const film=departure,intent=id.farewellIntent??'undecided';
   if(cinematic){departure=Math.min(1,film/.68);dark=0;}
   c.save();
@@ -307,7 +307,7 @@ export function drawFarewell(c:CanvasRenderingContext2D,id:Identity,time:number,
     for(let i=0;i<6;i++){const angle=i*Math.PI/3+time*2,radius=9+Math.sin(time*5+i)*2;rect(c,ghostX+12+Math.cos(angle)*radius,ghostY-1+Math.sin(angle)*radius,2,2,i%2?colors.gold:colors.mint);}
     c.restore();
   }
-  c.save();c.globalAlpha=ghostAlpha;person(c,id,'ghost',ghostX,ghostY,time+departure*8,boarding,false,false,departure<.68);c.restore();
+  c.save();c.globalAlpha=ghostAlpha;person(c,id,'ghost',ghostX,ghostY,time+departure*8,boarding,false,false,departure<.68,companion);if(companion!==undefined)greetingHearts(c,ghostX,ghostY,companion);c.restore();
   if(departure>=.68){
     const handoff=ease((departure-.68)/.18),startX=ghostX+12,startY=ghostY-1+Math.round(Math.sin((time+departure*8)*2.8)*1.3),x=startX+(290-startX)*handoff,y=startY+(128-startY)*handoff;
     prop(c,id,x,y);
@@ -356,7 +356,7 @@ export function drawFarewell(c:CanvasRenderingContext2D,id:Identity,time:number,
   const sky=settled?1:cinematic?ease((film-.55)/.22):0;
   if(sky){
     if(intent==='completed')drawFireworks(c,settled?2.6:time,sky*.85);
-    else if(intent==='release'&&journey?.ritual?.sealed){
+    else if(intent==='release'){
       // These paper lights belong to the farewell, not to a claim of project completion.
       for(let i=0;i<9;i++){const rise=settled?1:ease((film-.55-i*.02)/.35),x=27+i*41,y=108-rise*(45+(i*13)%40);c.save();c.globalAlpha=sky*.75;rect(c,x-2,y-2,10,13,'#655c49');rect(c,x,y,6,8,colors.gold);rect(c,x+2,y+5,2,3,colors.cream);c.restore();}
     }

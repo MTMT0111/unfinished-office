@@ -5,3 +5,5 @@ verification/browser-temp/
 /verification/
 /打开试玩.html
 *.log
+/output/playwright/
+/.playwright-cli/

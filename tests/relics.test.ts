@@ -14,6 +14,20 @@ test('前后视图只展示各自的差异片段，不把文件头或新侧行�
   const patch='--- a/file.ts\n+++ b/file.ts\n@@ -1,2 +1,2 @@\n same\n-old\n+new\n\\ No newline at end of file';
   assert.equal(patchExcerpt(patch,'before'),'⋯ 改动区块 ⋯\nsame\nold');assert.equal(patchExcerpt(patch,'after'),'⋯ 改动区块 ⋯\nsame\nnew');assert(patchExcerpt('','after').includes('没有提供'));
 });
+
+test('hunk中的递增和递减源码不会因三个加减号而被误删',()=>{
+  const patch='diff --git a/counter.ts b/counter.ts\nindex 1234567..abcdef0 100644\n--- a/counter.ts\n+++ b/counter.ts\n@@ -1,3 +1,3 @@\n let count = 0;\n---count;\n+++count;\n use(count);';
+  assert.equal(patchExcerpt(patch,'before'),'⋯ 改动区块 ⋯\nlet count = 0;\n--count;\nuse(count);');
+  assert.equal(patchExcerpt(patch,'after'),'⋯ 改动区块 ⋯\nlet count = 0;\n++count;\nuse(count);');
+  assert.equal(patchExcerpt('---count;\n+++count;','before'),'--count;');
+  assert.equal(patchExcerpt('---count;\n+++count;','after'),'++count;');
+});
+
+test('含空格的递增递减仍是hunk正文，多个文件的头只在区块之外过滤',()=>{
+  const patch='--- a/first.ts\n+++ b/first.ts\n@@ -1 +1 @@\n--- count;\n+++ count;\n--- a/second.ts\n+++ b/second.ts\n@@ -0,0 +1,2 @@\n+let total = 0;\n+++total;\n\\ No newline at end of file';
+  assert.equal(patchExcerpt(patch,'before'),'⋯ 改动区块 ⋯\n-- count;\n⋯ 改动区块 ⋯');
+  assert.equal(patchExcerpt(patch,'after'),'⋯ 改动区块 ⋯\n++ count;\n⋯ 改动区块 ⋯\nlet total = 0;\n++total;');
+});
 test('只导出本次已访问、路径仍有依据的遗物；旧旅程选择和错误路径不冒充成果',()=>{
   const id=example('weather');id.milestones=[{sha:'a'.repeat(40),date:'2016-01-02',subject:'第一张天气卡片',repository:'owner/weather',changes:[{path:'src/card.ts',status:'added',patch:'+city',truncated:false}]}];
   const j={...newJourney(),relics:{0:{path:'src/card.ts',place:'pass' as const}},notes:{0:'谢谢 <script>伙伴</script>'}};

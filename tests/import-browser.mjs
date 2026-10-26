@@ -52,7 +52,7 @@ try{
   }
   await page.locator('#import-status').filter({hasText:'正在生成项目档案'}).waitFor({timeout:analysisDelay+10000});assert((await page.locator('#import-status').innerText()).includes('已收到'));assert(await page.locator('#api-service-status').isHidden());
   await page.locator('#confirm-panel').waitFor({timeout:analysisDelay+10000});const analysisElapsedMs=Date.now()-analysisStarted;
-  assert((await page.locator('#confirm-keywords').innerText()).includes('自述：城市输入界面'));await page.locator('#edit-facts summary').click();
+  await page.locator('#preflight-project > details > summary').click();assert((await page.locator('#confirm-keywords').innerText()).includes('自述：城市输入界面'));await page.locator('[data-preflight=heart]').click();await page.locator('#edit-facts summary').click();
   assert.equal(await page.locator('#edit-name').inputValue(),'雨天工具');assert((await page.locator('#source-completed').innerText()).includes('README.md'));assert.equal(await page.locator('#edit-reason').inputValue(),'');
   assert.equal(JSON.parse(requests.at(-1).messages[1].content).files.length,2);
   await page.locator('#edit-reason').fill('先去过个夏天，回来再写。');await page.locator('#review-panel summary').click();

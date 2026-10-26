@@ -1,6 +1,6 @@
 import { confirmIdentity, count, example, fields, farewells, parseFarewellIntent, parseInput, readProjectFile, sourceLabel, type Identity, type Field, type Prop, type Palette, type Accessory } from './input.ts';
 import { choiceOf, corneredBoxes, directions, goals, levels, move, newBoard, newJourney, positions, same, solve, tile, won, type Actor, type Board, type Direction, type Point } from './game.ts';
-import { CELL, HEIGHT, OX, OY, WIDTH, drawScene, drawOpening, drawFarewell, drawRecollection, drawKeepsake, ease, type Motion, type Pulse, type StationRipple } from './scene.ts';
+import { CELL, HEIGHT, OX, OY, WIDTH, drawScene, drawOpening, drawFarewell, drawRecollection, drawKeepsake, drawCompanionPortrait, ease, type Motion, type Pulse, type StationRipple } from './scene.ts';
 import { renderDossier } from './dossier.ts';
 import { commitEvidence } from './journal.ts';
 import { chapterCargo, keepsakeStory, keepsakeTopic, memoryStory, parcelContents, validateNextStep, validateFarewellNote, keepsakes, resolutionText, rememberedPage, farewellLines } from './memory.ts';
@@ -9,11 +9,14 @@ import { Sound } from './sound.ts';
 import { setupImport } from './import-ui.ts';
 import { cleanText } from './project.ts';
 import { destination, destinationCaption, drawCity } from './destination.ts';
-import { readProjectPhoto, renderProjectMedia } from './project-media.ts';
+import { readProjectPhoto } from './project-media.ts';
 import { handoverMarkdown, relicFiles, relicRows, renderRelicDesk } from './relics.ts';
 import {drawRitual,ritualLights,ritualLines,sealRitual,unfinishedPage} from './ritual.ts';
-import {nearEcho,projectEcho,echoRows,echoAt,drawEcho,drawEchoAtlas,type Echo} from './echo.ts';
+import {nearEcho,echoCandidates,echoRows,echoAt,drawEcho,drawEchoAtlas,classifyEcho,echoSummary,echoSourceLabel,echoCategoryLabels,echoStation,echoSignature,nextEchoSlot,MAX_ECHOES,type Echo,type EchoKind} from './echo.ts';
 import {reachedJourneyEnd,journeyStats,explorationLine} from './game.ts';
+import {projectProfile} from './project-profile.ts';
+import {renderProjectShowcase} from './project-showcase.ts';
+import {OPENING_CUTS,openingCue,openingDuration} from './opening.ts';
 
 type State = 'input'|'reading'|'confirm'|'opening'|'playing'|'cleared'|'memory'|'paused'|'waiting'|'fading'|'done';
 const el = <T extends HTMLElement=HTMLElement>(id:string) => document.getElementById(id) as T;
@@ -26,29 +29,41 @@ const settings=el<HTMLDialogElement>('game-settings'),guides=el<HTMLInputElement
 const image=el<HTMLImageElement>('memorial-preview'),download=el<HTMLButtonElement>('download'),openImage=el<HTMLAnchorElement>('open-image');
 const sound=new Sound();
 const ritualDialog=el<HTMLDialogElement>('farewell-ritual');
-let ritualStep=0,ritualRaf=0;
+let ritualStep=0,ritualRaf=0,ritualSealing=false,ritualAction:'fold'|'light'|'seal'|'still'='still';
+let ritualComplete:(()=>void)|undefined;
 const echoDialog=el<HTMLDialogElement>('echo-dialog');
 let echoDraft:Echo|undefined,echoRaf=0,echoReturn:HTMLElement|undefined;
+let echoChoices:Echo[]=[],echoFilter:EchoKind|'all'='all';
+let removedEcho:Echo|undefined;
 let state:State='input',identity=example('weather'),draft:Identity=identity;
 let journey=newJourney(),levelIndex=0,board=newBoard(levels[0]),history:Board[]=[],future:Board[]=[],motion:Motion|undefined,playMode:'solo'|'together'='solo';
 let legalSteps:Point[]=[],resumeAfterSettings=false;
 let preflightPage='project',companionLight=false;
+let greetingAt:number|undefined,greetingTimer:ReturnType<typeof setTimeout>|undefined,greetingCount=0;
 let memoryMode:'story'|'relic'='story';
 let pulses:Pulse[]=[],selectedParcel:number|undefined,stationRipples:StationRipple[]=[],stationRaf=0;
 let entered=0,queued:{actor:Actor;action:Direction|'switch'}[]=[],hintPoint:{x:number;y:number}|undefined;
-let raf=0,coverRaf=0,elapsed=0,lastStamp=0,dark=0,readSequence=0,exportSequence=0;
+let raf=0,coverRaf=0,elapsed=0,lastStamp=0,lastPaint=0,dark=0,readSequence=0,exportSequence=0;
+let ceremonyWords:ReturnType<typeof farewellLines>|undefined;
 let previewUrl='',filename='',inputSource:'user'|'readme'='user',fileTruncated=false;
 let leaving=false,leaveFrom:State='input',pausedFrom:State='playing';
 let memoryIndex=0,memoryAt=0,memoryReturn:'playing'|'cleared'|'waiting'|'done'|null=null,pickupAt:number|undefined,openingJourney=false,stationStoryIndex:number|undefined;
 const edits=Object.fromEntries(fields.map(key=>[key,el<HTMLInputElement|HTMLTextAreaElement>('edit-'+key)])) as Record<Field,HTMLInputElement|HTMLTextAreaElement>;
 
 function stopClock(){cancelAnimationFrame(raf);raf=0;}
+function canAnimate(){return !reduced.checked&&!document.hidden&&!settings.open&&!ritualDialog.open&&!echoDialog.open&&!leaving;}
+function resumeClock(){
+  stopClock();if(!canAnimate()||!['opening','playing','cleared','memory','waiting','fading'].includes(state))return;
+  lastStamp=lastPaint=performance.now();raf=requestAnimationFrame(tick);
+}
 function stopCover(){cancelAnimationFrame(coverRaf);coverRaf=0;}
 function animateCover(){
   stopCover();if(!ctx||!['input','reading'].includes(state)||reduced.checked||document.hidden||settings.open)return;
+  let painted=0;
   const frame=(now:number)=>{
     if(!['input','reading'].includes(state)||reduced.checked||document.hidden||settings.open){coverRaf=0;return;}
-    drawScene(ctx,identity,board,levelIndex,now/1000,undefined,{journey});coverRaf=requestAnimationFrame(frame);
+    if(now-painted>=1000/30){painted=now-(now-painted)%(1000/30);drawScene(ctx,identity,board,levelIndex,now/1000,undefined,{journey});}
+    coverRaf=requestAnimationFrame(frame);
   };
   coverRaf=requestAnimationFrame(frame);
 }
@@ -60,15 +75,28 @@ function error(id:string,value:unknown){el(id).textContent=value instanceof Erro
 function queueAction(actor:Actor,action:Direction|'switch'){
   queued=queued.filter(item=>item.actor!==actor);queued.push({actor,action});
 }
+function stopGreeting(){clearTimeout(greetingTimer);greetingTimer=undefined;greetingAt=undefined;}
+function greetingPhase(){return greetingAt===undefined?undefined:reduced.checked?.5:Math.min(1,(performance.now()-greetingAt)/1400);}
+function greetCompanion(){
+  if(!['playing','cleared','waiting'].includes(state)||leaving||settings.open||ritualDialog.open||echoDialog.open)return;
+  stopGreeting();greetingAt=performance.now();
+  const lines=state==='waiting'?['到了。想多坐一会儿，我就陪你坐一会儿。','不用急着决定。灯还亮着。','这一程怎么收尾，由你决定。']:board.found?['收下的小物件，会在站台等我们。','这段回忆已经收好了。慢慢走。','你搬行李，我来陪你走。']:['我在这儿。一起慢慢走。','你搬行李，我可以过水、点灯。','走累了，随时可以停一停。'];
+  el('companion-line').textContent=lines[greetingCount++%lines.length];
+  el('companion-strip').dataset.greeting=String(greetingCount);sound.switch();draw();
+  greetingTimer=setTimeout(()=>{stopGreeting();draw();},1400);
+}
+el('greet-companion').addEventListener('click',greetCompanion);
 function draw(){
   if(!ctx)return;
+  const greeting=greetingPhase(),portrait=el<HTMLCanvasElement>('companion-portrait').getContext('2d');
+  if(portrait&&!el('companion-strip').hidden)drawCompanionPortrait(portrait,identity,greeting);
   if(state==='opening')drawOpening(ctx,identity,elapsed,openingJourney);
-  else if(['waiting','fading','done'].includes(state))drawFarewell(ctx,identity,reduced.checked?0:elapsed+dark*9,dark,journey,state==='fading'?dark:state==='done'?1:0,stationStoryIndex,stationRipples,reduced.checked?(stationRipples.at(-1)?.at??0)+.16:performance.now()/1000,state==='done',state==='fading'&&!reduced.checked);
+  else if(['waiting','fading','done'].includes(state))drawFarewell(ctx,identity,reduced.checked?0:elapsed+dark*9,dark,journey,state==='fading'?dark:state==='done'?1:0,stationStoryIndex,stationRipples,reduced.checked?(stationRipples.at(-1)?.at??0)+.16:performance.now()/1000,state==='done',state==='fading'&&!reduced.checked,greeting);
   else if(state==='memory'||state==='paused'&&pausedFrom==='memory'){
     const story=memoryStory(identity,memoryIndex,journey);
     drawRecollection(ctx,identity,memoryIndex,elapsed-memoryAt,reduced.checked,journey.memories.includes(memoryIndex),story.milestone,story.step,identity.milestones?.[memoryIndex],rememberedPage(identity,journey)?.index===memoryIndex);
   }
-  else drawScene(ctx,identity,board,levelIndex,elapsed,motion,{journey,pickupAt,pulses,selectedParcel,guides:guides.checked&&state==='playing'?legalSteps:[],won:state==='cleared',reduced:reduced.checked,hint:hintPoint,dark:['playing','cleared'].includes(state)&&!reduced.checked?.55*(1-ease((elapsed-entered)/.45)):0});
+  else drawScene(ctx,identity,board,levelIndex,elapsed,motion,{journey,pickupAt,pulses,selectedParcel,companion:greeting,guides:guides.checked&&state==='playing'?legalSteps:[],won:state==='cleared',reduced:reduced.checked,hint:hintPoint,dark:['playing','cleared'].includes(state)&&!reduced.checked?.55*(1-ease((elapsed-entered)/.45)):0});
 }
 function animateStationRipples(){
   if(stationRaf||state!=='done'||reduced.checked||document.hidden||settings.open)return;
@@ -92,6 +120,8 @@ function refreshGame(){
     stop.setAttribute('aria-current',current?'step':'false');
   });
   refreshEchoes();
+  el('project-exhibit-title').textContent=projectProfile(identity).label+' · '+identity.facts.name.value;
+  if(['playing','cleared','paused'].includes(state))renderProjectShowcase(el('journey-showcase'),identity,{compact:true,station:levelIndex});
   const level=levels[levelIndex];
   const coop=playMode==='together';
   el('solo-controls').hidden=coop;el('coop-controls').hidden=!coop;el<HTMLButtonElement>('hint').hidden=coop;
@@ -150,23 +180,54 @@ function refreshGame(){
   el('board-description').textContent=`箱子：${board.boxes.map(coords).join('、')||'无'}。目标：${targets.map(coords).join('、')||'无'}。${positions(level,'r').length?'本关两个目标任选一个：左侧书架先收藏，右侧行李格带走。':''}灯芯：${lamps.map(coords).join('、')||'无'}，已亮 ${board.lit.length} 盏。机关：${positions(level,'s').map(coords).join('、')||'无'}。你的出口：${positions(level,'e').map(coords)}；幽灵出口：${positions(level,'o').map(coords)}。`;
 }
 function refreshEchoes(){
-  const nearby=nearEcho(levels[levelIndex],board),saved=journey.echoes?.[levelIndex];
+  const nearby=nearEcho(levels[levelIndex],board),saved=echoRows(journey).find(echo=>echoStation(echo)===levelIndex);
   const button=el<HTMLButtonElement>('listen-echo');
   button.hidden=!nearby;button.disabled=!['playing','cleared'].includes(state);
   button.textContent=saved?'✦ 再听这段回声 · E':'◇ 听一听微光 · E';
   const rows=echoRows(journey);
-  el('echo-atlas').hidden=!['waiting','done'].includes(state)||!rows.length;
-  el('echo-tab').hidden=!rows.length;
-  const key=rows.map(row=>row.index).join(',');
+  el('echo-atlas').hidden=!['waiting','done'].includes(state);
+  el('echo-tab').hidden=false;
+  const summary=echoSummary(journey),counts=Object.entries(summary.counts).map(([kind,n])=>`${echoCategoryLabels[kind as EchoKind]} ${n}`).join(' · ');
+  const summaryText=rows.length?`${counts}。${summary.symbolCount?'其中 '+summary.symbolCount+' 处是留白。':''}`:'这段旅程还没有收下回声。';
+  el('station-echo-summary').textContent=summaryText;el('result-echo-summary').textContent=summaryText;
+  el('echo-project-name').textContent=identity.facts.name.value+' · 回声星图';
+  const key=JSON.stringify(rows);
   for(const name of ['echo-stars','result-echo-stars']){
     const stars=el(name);
     if(stars.dataset.stars!==key){
       stars.dataset.stars=key;stars.replaceChildren();
-      for(const row of rows){const star=document.createElement('button');star.type='button';star.textContent=`✦ ${String(row.index+1).padStart(2,'0')} · ${row.title}`;star.addEventListener('click',()=>openEcho(row.index));stars.append(star);}
+      for(const row of rows){
+        const star=document.createElement('button'),title=document.createElement('strong'),source=document.createElement('small'),reflection=document.createElement('span');star.type='button';star.dataset.kind=classifyEcho(row);
+        title.textContent=`${echoCategoryLabels[classifyEcho(row)]} · ${row.title}`;source.textContent=echoSourceLabel(row);
+        reflection.className='echo-star-reflection';reflection.textContent=row.reflection??'';reflection.hidden=!row.reflection;
+        star.append(title,source,reflection);star.addEventListener('click',()=>openEcho(row.index));stars.append(star);
+      }
     }
   }
+  applyEchoFilter();
+  for(const name of ['station-echo-add','result-echo-add']){el<HTMLButtonElement>(name).disabled=availableEchoStation()===undefined;el(name).textContent=rows.length===MAX_ECHOES?'这片星空已收好 7 段回声':'整理一段项目回声';}
+  el('echo-feedback').hidden=!removedEcho;
+  el('echo-feedback-text').textContent=removedEcho?`已撤回「${removedEcho.title}」` :'';
+  el<HTMLButtonElement>('echo-undo-remove').disabled=nextEchoSlot(journey)===undefined;
   if(state==='done'){const canvas=el<HTMLCanvasElement>('echo-atlas-canvas'),c=canvas.getContext('2d');if(c)drawEchoAtlas(c,journey);canvas.setAttribute('aria-label',`回声星图，${rows.length} 颗亲手收下的星。也可用下方按钮回看。`);}
 }
+function availableEchoStation():number|undefined{
+  if(nextEchoSlot(journey)===undefined)return;
+  return echoOrigins().find(station=>echoCandidates(identity,station,journey,echoRows(journey)).length>0);
+}
+function echoOrigins():number[]{
+  return state==='memory'?[memoryIndex]:['waiting','done'].includes(state)?[...new Set(journey.visited.length?journey.visited:[levelIndex])]:[levelIndex];
+}
+function canCollectAt(station:number):boolean{
+  return state==='memory'?station===memoryIndex:['waiting','done'].includes(state)?echoOrigins().includes(station):['playing','cleared'].includes(state)&&station===levelIndex&&nearEcho(levels[station],board);
+}
+function applyEchoFilter(){
+  let visible=0;
+  for(const button of el('result-echo-stars').querySelectorAll<HTMLButtonElement>('button')){button.hidden=echoFilter!=='all'&&button.dataset.kind!==echoFilter;if(!button.hidden)visible++;}
+  el('echo-filter-empty').hidden=visible>0;
+  for(const button of document.querySelectorAll<HTMLButtonElement>('[data-echo-filter]'))button.setAttribute('aria-pressed',String(button.dataset.echoFilter===echoFilter));
+}
+for(const button of document.querySelectorAll<HTMLButtonElement>('[data-echo-filter]'))button.addEventListener('click',()=>{echoFilter=button.dataset.echoFilter as EchoKind|'all';applyEchoFilter();});
 function paintEcho(animate=false){
   cancelAnimationFrame(echoRaf);const c=el<HTMLCanvasElement>('echo-canvas').getContext('2d');if(!c||!echoDraft)return;
   const began=performance.now(),saved=Boolean(journey.echoes?.[echoDraft.index]);
@@ -177,29 +238,93 @@ function paintEcho(animate=false){
   };
   frame(began);
 }
+function openStationEcho(station:number){
+  const saved=echoRows(journey).find(echo=>echoStation(echo)===station);
+  if(saved)openEcho(saved.index);else collectEcho(station);
+}
 function openEcho(index:number){
-  if(echoDialog.open||leaving||!['playing','cleared','waiting','done'].includes(state))return;
-  const saved=journey.echoes?.[index];
-  if(!saved&&(index!==levelIndex||!['playing','cleared'].includes(state)||!nearEcho(levels[index],board)))return;
-  echoDraft=saved??projectEcho(identity,index,journey);echoReturn=document.activeElement as HTMLElement;
+  if(echoDialog.open||leaving||!['playing','cleared','memory','waiting','done'].includes(state))return;
+  const saved=journey.echoes?.[index];if(saved)presentEcho(index,echoStation(saved),saved);
+}
+function collectEcho(station:number){
+  const index=nextEchoSlot(journey,station);
+  if(index===undefined||leaving||!canCollectAt(station))return;
+  presentEcho(index,station);
+}
+function presentEcho(index:number,station:number,saved?:Echo){
+  echoChoices=saved?[structuredClone(saved)]:echoCandidates(identity,station,journey,echoRows(journey)).map(echo=>({...echo,index,station}));
+  if(!echoChoices.length)return;
+  echoDraft=structuredClone(echoChoices[0]);if(!echoDialog.open)echoReturn=document.activeElement as HTMLElement;
   el('echo-close').textContent=state==='done'?'回到星图':state==='waiting'?'回到站台':'回到旅程';
   stopClock();sound.stop();queued=[];
-  el('echo-title').textContent=echoDraft.title;el('echo-text').textContent=echoDraft.text;el('echo-source').textContent=echoDraft.source;
-  const original=el<HTMLAnchorElement>('echo-original');original.hidden=!echoDraft.url;if(echoDraft.url)original.href=echoDraft.url;else original.removeAttribute('href');
-  el('echo-keep').hidden=Boolean(saved);el('echo-status').textContent=saved?'这段回声已在夜空。撤销脚步不会把它遗忘。':'可以收下，也可以只听一会儿。';
-  echoDialog.showModal();paintEcho();el('echo-title').focus();
+  const material=el<HTMLSelectElement>('echo-material');material.replaceChildren();echoChoices.forEach((choice,i)=>{const option=document.createElement('option');option.value=String(i);option.textContent=choice.title+' · '+echoSourceLabel(choice);material.append(option);});material.disabled=Boolean(saved);
+  const chapter=el<HTMLSelectElement>('echo-chapter');chapter.replaceChildren();
+  const origins=saved?[station]:echoOrigins().filter(origin=>echoCandidates(identity,origin,journey,echoRows(journey)).length>0);
+  for(const origin of origins){const option=document.createElement('option');option.value=String(origin);option.textContent=`${String(origin+1).padStart(2,'0')} · ${levels[origin].title}`;chapter.append(option);}chapter.value=String(station);chapter.disabled=Boolean(saved)||origins.length<2;
+  el('echo-keep').hidden=Boolean(saved);el('echo-update').hidden=!saved;
+  el('echo-remove').hidden=!saved;
+  el('echo-status').textContent=saved?'原文保留收下时的快照，心意和注记可以调整。':'留下一段原文，也给它一个属于你的去处。';
+  renderEchoDraft();
+  if(!echoDialog.open)echoDialog.showModal();paintEcho();el('echo-title').focus();
 }
-el('listen-echo').addEventListener('click',()=>openEcho(levelIndex));
-el('echo-keep').addEventListener('click',()=>{
-  if(!echoDialog.open||!echoDraft||journey.echoes?.[echoDraft.index])return;
-  journey.echoes={...journey.echoes,[echoDraft.index]:structuredClone(echoDraft)};
-  el('echo-keep').hidden=true;el('echo-status').textContent='收好了。到站时，抬头就能找到它；回忆册也会保存这段原文。';
-  sound.found();refreshEchoes();paintEcho(true);el('echo-close').focus();
+function renderEchoDraft(){
+  if(!echoDraft)return;
+  el('echo-title').textContent=echoDraft.title;el('echo-text').textContent=echoDraft.text;el('echo-source').textContent=echoSourceLabel(echoDraft);
+  const original=el<HTMLAnchorElement>('echo-original');original.hidden=!echoDraft.url;if(echoDraft.url)original.href=echoDraft.url;else original.removeAttribute('href');
+  for(const input of document.querySelectorAll<HTMLInputElement>('input[name="echo-kind"]'))input.checked=input.value===classifyEcho(echoDraft);
+  el<HTMLTextAreaElement>('echo-reflection').value=echoDraft.reflection??'';updateEchoReflection();refreshEchoActions();paintEcho();
+}
+function refreshEchoActions(){
+  const saved=echoDraft&&journey.echoes?.[echoDraft.index];
+  el('echo-another').hidden=!saved||nextEchoSlot(journey)===undefined||echoCandidates(identity,echoStation(saved),journey,echoRows(journey)).length===0;
+}
+function updateEchoReflection(){
+  const n=count(el<HTMLTextAreaElement>('echo-reflection').value.trim());
+  el('echo-reflection-status').textContent=`${n} / 120 字`;el('echo-reflection-status').classList.toggle('error',n>120);
+  el<HTMLButtonElement>('echo-keep').disabled=n>120;el<HTMLButtonElement>('echo-update').disabled=n>120;
+}
+el('echo-reflection').addEventListener('input',updateEchoReflection);
+el('echo-material').addEventListener('change',()=>{
+  const choice=echoChoices[Number(el<HTMLSelectElement>('echo-material').value)];if(!choice)return;
+  const reflection=el<HTMLTextAreaElement>('echo-reflection').value;echoDraft={...structuredClone(choice),reflection,kind:echoDraft?.kind??choice.kind};renderEchoDraft();
+});
+el('echo-chapter').addEventListener('change',()=>{
+  if(!echoDraft||journey.echoes?.[echoDraft.index])return;
+  const reflection=el<HTMLTextAreaElement>('echo-reflection').value,kind=echoDraft.kind;
+  presentEcho(echoDraft.index,Number(el<HTMLSelectElement>('echo-chapter').value));
+  echoDraft={...echoDraft,reflection,kind};renderEchoDraft();
+});
+for(const input of document.querySelectorAll<HTMLInputElement>('input[name="echo-kind"]'))input.addEventListener('change',()=>{if(echoDraft){echoDraft.kind=input.value as EchoKind;paintEcho();}});
+el('listen-echo').addEventListener('click',()=>openStationEcho(levelIndex));
+el('memory-echo').addEventListener('click',()=>{if(saveMemoryNote())openStationEcho(memoryIndex);});
+for(const name of ['station-echo-add','result-echo-add'])el(name).addEventListener('click',()=>{const station=availableEchoStation();if(station!==undefined)collectEcho(station);});
+function saveEcho(){
+  if(!echoDialog.open||!echoDraft)return false;
+  const reflection=el<HTMLTextAreaElement>('echo-reflection').value.trim();if(count(reflection)>120){updateEchoReflection();return false;}
+  const existed=Boolean(journey.echoes?.[echoDraft.index]);
+  echoDraft={...echoDraft,kind:classifyEcho(echoDraft),reflection};journey.echoes={...journey.echoes,[echoDraft.index]:structuredClone(echoDraft)};
+  if(removedEcho&&echoSignature(removedEcho)===echoSignature(echoDraft))removedEcho=undefined;
+  releasePreview();
+  el<HTMLSelectElement>('echo-material').disabled=true;el('echo-keep').hidden=true;el('echo-update').hidden=false;
+  el<HTMLSelectElement>('echo-chapter').disabled=true;el('echo-remove').hidden=false;refreshEchoActions();
+  el('echo-status').textContent='已收好 · '+echoCategoryLabels[classifyEcho(echoDraft)]+'。原文、来源和这句话都会进入回忆册。';
+  if(!existed)sound.found();refreshEchoes();paintEcho(!existed);draw();if(state==='done')void generatePreview();el('echo-close').focus();return true;
+}
+el('echo-keep').addEventListener('click',saveEcho);el('echo-update').addEventListener('click',saveEcho);
+el('echo-another').addEventListener('click',()=>{if(saveEcho()&&echoDraft)collectEcho(echoStation(echoDraft));});
+el('echo-remove').addEventListener('click',()=>{
+  if(!echoDraft||!journey.echoes?.[echoDraft.index])return;
+  removedEcho=structuredClone(journey.echoes[echoDraft.index]);delete journey.echoes[echoDraft.index];releasePreview();echoReturn=el('echo-undo-remove');echoDialog.close();refreshEchoes();draw();if(state==='done')void generatePreview();el('echo-undo-remove').focus();
+});
+el('echo-undo-remove').addEventListener('click',()=>{
+  if(!removedEcho)return;const index=nextEchoSlot(journey,removedEcho.index);if(index===undefined)return;
+  const restored={...removedEcho,station:echoStation(removedEcho),index};journey.echoes={...journey.echoes,[index]:restored};removedEcho=undefined;releasePreview();refreshEchoes();draw();if(state==='done')void generatePreview();
+  el(state==='done'?'result-echo-add':state==='waiting'?'station-echo-add':state==='memory'?'memory-echo':'listen-echo').focus({preventScroll:true});
 });
 el('echo-close').addEventListener('click',()=>echoDialog.close());
 echoDialog.addEventListener('close',()=>{
-  cancelAnimationFrame(echoRaf);echoDraft=undefined;draw();
-  if(!document.hidden&&['playing','cleared'].includes(state)){lastStamp=performance.now();raf=requestAnimationFrame(tick);}
+  cancelAnimationFrame(echoRaf);echoDraft=undefined;echoChoices=[];draw();
+  if(['playing','cleared','memory'].includes(state))resumeClock();
   else if(state==='waiting')animateWaiting();
   if(echoReturn?.isConnected)echoReturn.focus({preventScroll:true});
 });
@@ -211,7 +336,9 @@ el('echo-atlas-canvas').addEventListener('click',event=>{
   if(echo)openEcho(echo.index);
 });
 function setState(next:State){
+  if(state!==next){stopGreeting();el('companion-line').textContent=next==='waiting'?'想再坐一会儿，我就陪你坐一会儿。':'我在这儿。一起慢慢走。';}
   state=next;el('app').dataset.state=next;
+  el('companion-strip').hidden=leaving||!['playing','cleared','waiting'].includes(next);
   if(['input','reading'].includes(next))animateCover();else stopCover();
   el('input-panel').hidden=!['input','reading'].includes(next);
   el('sample-row').hidden=!['input','reading'].includes(next);
@@ -231,11 +358,12 @@ function setState(next:State){
   el('cancel-read').hidden=next!=='reading';
   for(const id of ['sample-weather','sample-novel'])el<HTMLButtonElement>(id).disabled=next==='reading';
   if(['input','reading'].includes(next)){
-    el('headline').textContent='再走一小段';
+    el('headline').textContent='烂尾事务所';
     el('project-label').textContent='夜班收件 · 和项目同行';
   }else if(next==='opening'){
-    el('headline').textContent='';
-    el('project-label').textContent='夜班开门 · 有人来赴约';
+    el('headline').textContent=openingJourney?'':'烂尾事务所';
+    el('project-label').textContent=openingJourney?identity.facts.name.value+(identity.demo?' · 样例':''):'夜班开门 · 有人来赴约';
+    refreshOpening();
   }else{
     el('headline').textContent=next==='waiting'?'这一程，到站了':'';
     el('project-label').textContent=identity.facts.name.value+(identity.demo?' · 样例':'');
@@ -250,7 +378,7 @@ function setState(next:State){
   const inMemory=next==='memory'||next==='paused'&&pausedFrom==='memory';
   stage.setAttribute('aria-describedby',game?'game-objective board-description':inMemory?'memory-text memory-keepsake':next==='opening'?'opening-line':'project-label');
   if(inMemory)memoryText();
-  else if(next==='opening')stage.setAttribute('aria-label',`夜色里，你和${identity.facts.name.value||'项目'}重新会合，准备启程。`);
+  else if(next==='opening')stage.setAttribute('aria-label',openingJourney?`夜色里，你和${identity.facts.name.value||'项目'}重新会合，准备启程。`:'雨夜事务所亮着一盏灯，一位带着信封的伙伴推门来访。');
   else if(next==='done')stage.setAttribute('aria-label',`末班车载着项目幽灵离站。你留在站台，行李里有 ${journey.memories.length} 件旅途物件。点击空处泛起波纹，点击收好的物件重看项目故事。`);
   else if(next==='fading')stage.setAttribute('aria-label',`项目幽灵正走向末班车。你留在站台，行李里有 ${journey.memories.length} 件旅途物件。`);
   else if(next==='waiting')stage.setAttribute('aria-label',`夜间站台。你和项目幽灵坐在长椅上，行李里有 ${journey.memories.length} 件旅途物件。点击空处泛起波纹，点击收好的物件重看项目故事。`);
@@ -277,10 +405,12 @@ function showPreflight(page:string){
   for(const name of ['project','heart','scene'])el('preflight-'+name).hidden=name!==page;
   for(const button of document.querySelectorAll<HTMLButtonElement>('[data-preflight]')){if(button.dataset.preflight===page)button.setAttribute('aria-current','step');else button.removeAttribute('aria-current');}
   el('preflight-next').hidden=page==='scene';
+  el('preflight-next').textContent=page==='project'?'再选一份心意':'选个场景';
 }
 for(const button of document.querySelectorAll<HTMLButtonElement>('[data-preflight]'))button.addEventListener('click',()=>showPreflight(button.dataset.preflight!));
 el('preflight-next').addEventListener('click',()=>showPreflight(preflightPage==='project'?'heart':'scene'));
 function showResultPage(page:string){
+  el('result-panel').dataset.page=page;
   for(const name of ['ticket','memories','project','ritual','echoes'])el('result-'+name).hidden=name!==page;
   for(const button of document.querySelectorAll<HTMLButtonElement>('[data-result-page]')){if(button.dataset.resultPage===page)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');}
   if(page==='memories')el<HTMLDetailsElement>('album-section').open=true;
@@ -321,11 +451,11 @@ el<HTMLInputElement>('project-photos').addEventListener('change',async event=>{
   if(!files.length)return;
   if((draft.photos?.length??0)+files.length>4){error('photo-status','最多带上 4 张图片，先移除旧图片再试。');input.value='';return;}
   el<HTMLButtonElement>('start').disabled=true;input.disabled=true;el('photo-status').textContent='正在收好图片…';
-  try{const photos=await Promise.all(files.map(readProjectPhoto));if(draft!==target||state!=='confirm')return;draft.photos=[...(draft.photos??[]),...photos];renderProjectMedia(el('project-media'),draft);el('clear-photos').hidden=false;el('photo-status').textContent=`已收好 ${draft.photos.length} 张图片。会随回忆册保存，仅留在本次页面。`;}
+  try{const photos=await Promise.all(files.map(readProjectPhoto));if(draft!==target||state!=='confirm')return;draft.photos=[...(draft.photos??[]),...photos];refreshDraftShowcase();el('clear-photos').hidden=false;el('photo-status').textContent=`已收好 ${draft.photos.length} 张图片。会随回忆册保存，仅留在本次页面。`;}
   catch(e){if(draft===target)error('photo-status',e);}
   finally{el<HTMLButtonElement>('start').disabled=false;input.disabled=false;input.value='';}
 });
-el('clear-photos').addEventListener('click',()=>{delete draft.photos;renderProjectMedia(el('project-media'),draft);el('clear-photos').hidden=true;el('photo-status').textContent='图片已移除。';});
+el('clear-photos').addEventListener('click',()=>{delete draft.photos;refreshDraftShowcase();el('clear-photos').hidden=true;el('photo-status').textContent='图片已移除。';});
 
 function renderDraftDossier(current=draft){
   renderDossier(el('confirm-keywords'),current,sha=>{
@@ -337,8 +467,8 @@ function enterConfirm(next:Identity){
   cancelImport();readSequence++;
   if(!ctx){error('input-error','当前浏览器无法绘制像素舞台。请换个浏览器重试，输入仍会保留。');return;}
   draft=next;identity=structuredClone(next);
-  el<HTMLInputElement>('route-full').checked=true;
-  showPreflight('project');renderProjectMedia(el('project-media'),draft);
+  el<HTMLInputElement>('route-one').checked=true;
+  showPreflight('project');renderProjectShowcase(el('project-showcase'),draft);
   el('clear-photos').hidden=!draft.photos?.length;el('photo-status').textContent='最多 4 张，仅用于本次旅程；下载回忆册会一并保存。';
   el<HTMLInputElement>('departure-city').value=draft.destination?.city??'';
   el<HTMLSelectElement>('departure-season').value=draft.destination?.season??'night';previewDestination();
@@ -370,12 +500,19 @@ el('station-intent').addEventListener('change',()=>{
   identity.farewellIntent=parseFarewellIntent(el<HTMLSelectElement>('station-intent').value);
   setState('waiting');if(stationStoryIndex!==undefined)showStationStory(stationStoryIndex,false);draw();
 });
+function refreshDraftShowcase(){
+  try{
+    const current=confirmIdentity(draft,Object.fromEntries(fields.map(k=>[k,edits[k].value])) as Record<Field,string>,prop.value,palette.value,accessory.value);
+    for(const key of fields)if(current.facts[key].value===draft.facts[key].value)current.facts[key].confirmed=draft.facts[key].confirmed;
+    renderDraftDossier(current);renderProjectShowcase(el('project-showcase'),current);
+  }catch{/* Full validation runs on submit. */}
+}
 for(const key of fields)edits[key].addEventListener('input',()=>{
   el('source-'+key).textContent=edits[key].value.trim()===draft.facts[key].value?sourceLabel(draft,draft.facts[key]):edits[key].value.trim()?'你填写的信息':'未说明';
-  try{const current=confirmIdentity(draft,Object.fromEntries(fields.map(k=>[k,edits[k].value])) as Record<Field,string>,prop.value,palette.value,accessory.value);renderDraftDossier(current);}catch{/* Full validation runs on submit. */}
+  refreshDraftShowcase();
 });
 for(const choice of [prop,palette,accessory])choice.addEventListener('change',()=>{
-  identity={...identity,prop:prop.value as Prop,palette:palette.value as Palette,accessory:accessory.value as Accessory};draw();
+  identity={...identity,prop:prop.value as Prop,palette:palette.value as Palette,accessory:accessory.value as Accessory};refreshDraftShowcase();draw();
 });
 el('sample-weather').addEventListener('click',()=>enterConfirm(example('weather')));
 el('sample-novel').addEventListener('click',()=>enterConfirm(example('novel')));
@@ -409,7 +546,7 @@ el('cancel-read').addEventListener('click',()=>{readSequence++;setState('input')
 
 function returnToInput(){
   pulses=[];selectedParcel=undefined;stationRipples=[];cancelAnimationFrame(stationRaf);stationRaf=0;
-  cancelImport();readSequence++;stopClock();sound.stop();releasePreview();leaving=false;elapsed=0;dark=0;journey=newJourney();levelIndex=0;board=newBoard(levels[0]);history=[];future=[];motion=undefined;queued=[];hintPoint=undefined;
+  cancelImport();readSequence++;stopClock();sound.stop();releasePreview();leaving=false;elapsed=0;dark=0;journey=newJourney();removedEcho=undefined;levelIndex=0;board=newBoard(levels[0]);history=[];future=[];motion=undefined;queued=[];hintPoint=undefined;
   el('input-error').textContent='';el('sound-note').textContent='';setState('input');draw();el('input-panel').scrollIntoView({block:'start',behavior:'instant'});(el('input-form').hidden?el('source-folder'):inputName).focus({preventScroll:true});
 }
 el('back').addEventListener('click',returnToInput);
@@ -418,29 +555,34 @@ function waiting(){
   stopClock();sound.stop();queued=[];setState('waiting');draw();animateWaiting();el('begin-ritual').focus({preventScroll:true});
 }
 function animateWaiting(){
-  stopClock();if(!reduced.checked&&!document.hidden&&!settings.open&&!ritualDialog.open&&!echoDialog.open&&!leaving){lastStamp=performance.now();raf=requestAnimationFrame(tick);}
+  resumeClock();
+}
+function refreshOpening(){
+  const cue=openingCue(identity,openingJourney,journey.itinerary==='one',elapsed),panel=el('opening-panel');
+  if(panel.dataset.chapter!==String(cue.chapter)){
+    panel.dataset.chapter=String(cue.chapter);el('opening-chapter').textContent=cue.title;el('opening-line').textContent=cue.text;
+    el('opening-next').textContent=cue.chapter===2?openingJourney?'开始同行':'带上我的项目':cue.chapter===0?'灯下看看':'一起出发';
+    if(openingJourney&&cue.chapter>0)sound.opening(cue.chapter);
+  }
+  for(const [index,segment] of [...el('opening-progress').children].entries()){
+    const progress=index<cue.chapter?1:index===cue.chapter?cue.progress:0;
+    const bar=segment.firstElementChild as HTMLElement,transform=`scaleX(${progress.toFixed(3)})`;
+    if(bar.style.transform!==transform)bar.style.transform=transform;
+  }
 }
 function tick(now:number){
-  if(!['opening','playing','cleared','memory','waiting'].includes(state))return;
-  const previous=elapsed;elapsed+=Math.min(.05,Math.max(0,now-lastStamp)/1000);lastStamp=now;
+  raf=0;if(!canAnimate()||!['opening','playing','cleared','memory','waiting','fading'].includes(state))return;
+  const interval=1000/60;
+  if(now-lastPaint<interval){raf=requestAnimationFrame(tick);return;}
+  lastPaint=now-(now-lastPaint)%interval;
+  const delta=Math.min(.05,Math.max(0,now-lastStamp)/1000);lastStamp=now;
+  if(state==='fading'){
+    dark=Math.min(1,dark+delta/9);refreshCeremony();draw();
+    if(dark>=1)finish();else raf=requestAnimationFrame(tick);return;
+  }
+  const previous=elapsed;elapsed+=delta;
   if(state==='opening'){
-    const count=identity.milestones?.length??0;
-    const lines=openingJourney?[
-      {at:1.3,text:`夜班灯亮了。「${identity.facts.name.value||'这个项目'}」带着最近的更新，回到事务所。`},
-      {at:3.2,text:count?`桌上有 ${count} 次已选中的提交；没有取到的经过，就留白。`:'这份资料没有 Git 提交记录，我们不替它补写过去。'},
-      {at:5.5,text:journey.itinerary==='one'?'今晚只走一段小径。路的尽头，有一班为你们停留的车。':'夜路深处，还留着一些没有熄灭的光。'},
-      {at:7.7,text:'伙伴提起行李，像是认出了某条很久以前的路。'},
-      {at:10,text:'那些没有说完的话，等走近了再听。'},
-      {at:11.8,text:'最后一起到站。关掉灯，让伙伴带着这段同行启程。'},
-    ]:[
-      {at:1.6,text:'夜雨落在事务所的窗上，桌面还亮着一盏灯。'},
-      {at:3.8,text:'门外有个项目伙伴，带着做过的事，也带着一起走过的日子。'},
-      {at:6,text:'桌上先留出七站的位置；等你带来项目，再把真实资料放进日记。'},
-      {at:8.4,text:'窗外有一道微光，一会儿亮，一会儿隐进树影。'},
-      {at:10.8,text:'先陪它走一段。怎样告别，可以慢慢想。'},
-    ];
-    el('opening-line').textContent=lines.filter(line=>elapsed>=line.at).at(-1)?.text??'夜班刚刚亮灯。';
-    draw();if(elapsed>=(openingJourney?13.4:12.4)){completeOpening();return;}raf=requestAnimationFrame(tick);return;
+    refreshOpening();draw();if(elapsed>=openingDuration(openingJourney)){completeOpening();return;}raf=requestAnimationFrame(tick);return;
   }
   if(state!=='waiting')sound.tick(elapsed,previous);
   pulses=pulses.filter(p=>elapsed-p.at<.7);
@@ -458,10 +600,13 @@ function enterPlaying(){
 function finishOpening(){openingJourney=false;elapsed=0;setState('input');draw();}
 function completeOpening(){
   if(!openingJourney){finishOpening();return;}
-  openingJourney=false;enterPlaying();void enableSound();lastStamp=performance.now();raf=requestAnimationFrame(tick);
+  openingJourney=false;enterPlaying();void enableSound();resumeClock();
 }
 function start(){
   companionLight=false;
+  greetingCount=0;
+  removedEcho=undefined;
+  echoFilter='all';
   el<HTMLInputElement>('city-input').value=identity.destination?.city??'';el<HTMLSelectElement>('city-season').value=identity.destination?.season??'night';
   el('city-workbench-title').textContent=identity.prop==='umbrella'?'项目体验 · 输入城市':'旅程目的地 · 城市场景';
   el<HTMLDetailsElement>('city-workbench').open=false;
@@ -475,8 +620,11 @@ function start(){
   el<HTMLTextAreaElement>('farewell-note').value=farewellNote??'';el('farewell-note-error').textContent='';el('farewell-note-status').textContent=`${count(farewellNote??'')} / 120 字 · 可留白`;levelIndex=0;board=newBoard(levels[0]);history=[];future=[];motion=undefined;entered=0;queued=[];hintPoint=undefined;
   el('export-error').textContent='';el('export-status').textContent='';el('book-status').textContent='';el('sound-note').textContent='';
   el('app').dataset.reduced=String(reduced.checked);
-  if(reduced.checked){enterPlaying();void enableSound();lastStamp=performance.now();raf=requestAnimationFrame(tick);}
-  else{openingJourney=true;elapsed=0;setState('opening');draw();el('skip-opening').focus({preventScroll:true});void enableSound();lastStamp=performance.now();raf=requestAnimationFrame(tick);}
+  if(reduced.checked){enterPlaying();void enableSound();resumeClock();}
+  else{
+    openingJourney=true;elapsed=0;delete el('opening-panel').dataset.chapter;setState('opening');draw();el('opening-next').focus({preventScroll:true});
+    void enableSound().then(()=>{if(state==='opening'&&openingJourney&&elapsed<OPENING_CUTS[1]&&canAnimate())sound.opening(0);});resumeClock();
+  }
 }
 el('confirm-form').addEventListener('submit',event=>{
   event.preventDefault();if(state!=='confirm')return;
@@ -484,8 +632,15 @@ el('confirm-form').addEventListener('submit',event=>{
   catch(e){error('confirm-error',e);}
 });
 el('skip-opening').addEventListener('click',()=>{if(state!=='opening')return;stopClock();const journeyIntro=openingJourney;completeOpening();if(journeyIntro)stage.focus({preventScroll:true});else el('sample-weather').focus({preventScroll:true});});
+function advanceOpening(){
+  if(state!=='opening'||settings.open)return;
+  const next=OPENING_CUTS.find(time=>time>elapsed+.01);
+  if(next===undefined){stopClock();const journeyIntro=openingJourney;completeOpening();if(!journeyIntro)el('sample-weather').focus({preventScroll:true});}
+  else{elapsed=next;refreshOpening();draw();resumeClock();}
+}
+el('opening-next').addEventListener('click',advanceOpening);
 function pause(){if(!['playing','cleared','memory'].includes(state))return;pausedFrom=state;queued=[];stopClock();sound.stop();setState('paused');draw();}
-function resume(){if(state!=='paused')return;setState(pausedFrom);void enableSound();lastStamp=performance.now();raf=requestAnimationFrame(tick);}
+function resume(){if(state!=='paused')return;setState(pausedFrom);draw();void enableSound();resumeClock();}
 el('pause').addEventListener('click',()=>state==='paused'?resume():pause());
 el('resume-game').addEventListener('click',resume);
 function recordLevel(){
@@ -532,7 +687,7 @@ function openMemory(index:number,returnTo:typeof memoryReturn){
   el<HTMLDetailsElement>('memory-write').open=false;el('memory-note-error').textContent='';
   el('memory-back').hidden=returnTo!==null;
   el('memory-continue').textContent=returnTo?'合上这一页':reachedJourneyEnd(journey,index)?'带上这一页，去站台 →':index===5?'收好回忆，去告别 →':'带上这一页，继续走 →';
-  setState('memory');memoryText();draw();lastStamp=performance.now();raf=requestAnimationFrame(tick);
+  setState('memory');memoryText();draw();resumeClock();
   el('project-label').scrollIntoView({block:'start',behavior:'instant'});el('memory-continue').focus({preventScroll:true});
 }
 el('memory-continue').addEventListener('click',()=>{
@@ -661,9 +816,14 @@ el('hint').addEventListener('click',async()=>{
 });
 for(const button of document.querySelectorAll<HTMLButtonElement>('[data-move]'))button.addEventListener('click',()=>takeMove(button.dataset.move as Direction,playMode==='together'?button.dataset.player as Actor:board.active));
 document.addEventListener('keydown',event=>{
+  if(state==='opening'&&!settings.open&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
+    if(event.key==='Escape'){event.preventDefault();el('skip-opening').click();}
+    else if(['Enter',' '].includes(event.key)&&!(event.target as HTMLElement).closest('button,input,textarea,select,a')){event.preventDefault();if(!event.repeat)advanceOpening();}
+    return;
+  }
   if(settings.open||echoDialog.open||!['playing','cleared'].includes(state)||leaving||event.ctrlKey||event.metaKey||event.altKey||/INPUT|TEXTAREA|SELECT/.test((event.target as HTMLElement).tagName))return;
   const key=event.key.toLowerCase(),dir=({arrowup:'up',w:'up',arrowdown:'down',s:'down',arrowleft:'left',a:'left',arrowright:'right',d:'right'} as Record<string,Direction>)[key];
-  if(dir){event.preventDefault();takeMove(dir,playMode==='together'?('wasd'.includes(key)?'you':'ghost'):board.active);}else if(key==='e'){event.preventDefault();if(!event.repeat)openEcho(levelIndex);}else if(key==='x'){event.preventDefault();if(!event.repeat)switchCharacter();}else if(key==='y'||key==='z'&&event.shiftKey){event.preventDefault();redo();}else if(key==='z'){event.preventDefault();undo();}else if(key==='escape'){event.preventDefault();pause();}
+  if(dir){event.preventDefault();takeMove(dir,playMode==='together'?('wasd'.includes(key)?'you':'ghost'):board.active);}else if(key==='e'){event.preventDefault();if(!event.repeat)openStationEcho(levelIndex);}else if(key==='x'){event.preventDefault();if(!event.repeat)switchCharacter();}else if(key==='y'||key==='z'&&event.shiftKey){event.preventDefault();redo();}else if(key==='z'){event.preventDefault();undo();}else if(key==='escape'){event.preventDefault();pause();}
 });
 let pointer:{x:number;y:number}|null=null;
 stage.addEventListener('pointerdown',event=>{if(state!=='playing')return;pointer={x:event.clientX,y:event.clientY};stage.setPointerCapture(event.pointerId);});
@@ -675,6 +835,7 @@ stage.addEventListener('pointerup',event=>{
   const touched:Actor=same(p,board.you)?'you':same(p,board.ghost)?'ghost':board.active;
   if(same(p,board.you)||same(p,board.ghost)){
     if(playMode==='together'){board={...board,active:touched};refreshGame();draw();}else switchCharacter();
+    if(touched==='ghost')greetCompanion();
     return;
   }
   const current=board[board.active];for(const [dir,d] of Object.entries(directions))if(p.x-current.x===d.x&&p.y-current.y===d.y)takeMove(dir as Direction);
@@ -683,6 +844,7 @@ stage.addEventListener('click',event=>{
   if(!['waiting','done'].includes(state)||leaving)return;
   const bounds=stage.getBoundingClientRect();if(!bounds.width||!bounds.height)return;
   const x=(event.clientX-bounds.left)/bounds.width*WIDTH,y=(event.clientY-bounds.top)/bounds.height*HEIGHT;
+  if(state==='waiting'&&x>=201&&x<=235&&y>=114&&y<=151){greetCompanion();return;}
   const echo=echoAt(journey,x,y);if(echo){openEcho(echo.index);return;}
   const col=Math.round((x-256)/13.5),row=Math.round((y-149)/16),index=row*4+col;
   if(col>=0&&col<4&&row>=0&&row<2&&Math.abs(x-(256+col*13.5))<=6&&Math.abs(y-(149+row*16))<=7&&journey.memories.includes(index)&&journey.visited.includes(index)){
@@ -709,11 +871,12 @@ async function generatePreview(){
     openImage.href=previewUrl;openImage.hidden=false;download.disabled=false;el('export-status').textContent='';
   }catch(e){if(sequence===exportSequence&&state==='done'){error('export-error',e);el('export-status').textContent='';el('retry-export').hidden=false;}}
 }
-function finish(){el('result-letter').hidden=!journey.farewellNote;el('result-letter-text').textContent=journey.farewellNote??'';showResultPage('ticket');renderProjectMedia(el('result-media'),identity);stopClock();dark=1;sound.stop();setState('done');draw();renderDossier(el('result-keywords'),identity);renderAlbum();el('result-name').textContent=identity.facts.name.value;el('journey-stats').textContent=journeyStats(journey);el('ending-choice').hidden=!journey.resolution;el('ending-choice').textContent=journey.resolution?resolutionText[journey.resolution]:'';void generatePreview();el('result-panel').scrollIntoView({block:'start',behavior:'instant'});el('replay').focus({preventScroll:true});}
-function paintRitual(animate=false){
+function finish(){el('result-letter').hidden=!journey.farewellNote;el('result-letter-text').textContent=journey.farewellNote??'';showResultPage('ticket');renderProjectShowcase(el('result-showcase'),identity);stopClock();dark=1;sound.stop();setState('done');draw();renderDossier(el('result-keywords'),identity);renderAlbum();el('result-name').textContent=identity.facts.name.value;el('journey-stats').textContent=journeyStats(journey);el('ending-choice').hidden=!journey.resolution;el('ending-choice').textContent=journey.resolution?resolutionText[journey.resolution]:'';void generatePreview();el('result-panel').scrollIntoView({block:'start',behavior:'instant'});el('replay').focus({preventScroll:true});}
+function paintRitual(animate=false,action=ritualAction){
   cancelAnimationFrame(ritualRaf);const c=el<HTMLCanvasElement>('ritual-canvas').getContext('2d');if(!c)return;
+  ritualAction=action;
   const began=performance.now();
-  const frame=(now:number)=>{if(!ritualDialog.open)return;const p=animate&&!reduced.checked&&!document.hidden?Math.min(1,(now-began)/550):1;drawRitual(c,identity,journey,ritualStep,p);if(p<1)ritualRaf=requestAnimationFrame(frame);};
+  const frame=(now:number)=>{if(!ritualDialog.open)return;const p=animate&&!reduced.checked&&!document.hidden?Math.min(1,(now-began)/550):1;drawRitual(c,identity,journey,ritualStep,p,action);if(p<1)ritualRaf=requestAnimationFrame(frame);else if(ritualComplete&&!document.hidden){const complete=ritualComplete;ritualComplete=undefined;complete();}};
   frame(began);
 }
 function showRitualStep(animate=false){
@@ -723,6 +886,7 @@ function showRitualStep(animate=false){
   for(let i=0;i<3;i++)el('ritual-page-'+i).hidden=i!==ritualStep;
   el('ritual-back').hidden=ritualStep===0;
   el('ritual-next').textContent=['折好这一页','带着这盏灯，继续','封存告别记，送它启程'][ritualStep];
+  for(const [i,name] of ['paper','candle','stamp'].entries())el('ritual-'+name).hidden=i!==ritualStep;
   el('ritual-unfinished').textContent=unfinishedPage(identity);
   el('ritual-intent').textContent=farewells[identity.farewellIntent??'undecided'].description;
   const lights=ritualLights(identity,journey);
@@ -730,7 +894,7 @@ function showRitualStep(animate=false){
   el('ritual-lights').replaceChildren(...lights.map(light=>{
     const button=document.createElement('button');button.type='button';button.setAttribute('aria-pressed',String(journey.ritual?.lightKey===light.key));
     const title=document.createElement('span'),source=document.createElement('small');title.textContent=light.title;source.textContent=light.source;button.append(title,source);
-    button.addEventListener('click',()=>{journey.ritual!.lightKey=light.key;sound.found();showRitualStep(true);el('ritual-next').focus({preventScroll:true});});return button;
+    button.addEventListener('click',()=>{if(ritualSealing)return;journey.ritual!.lightKey=light.key;sound.found();ritualAction='light';showRitualStep(true);el('ritual-next').focus({preventScroll:true});});return button;
   }));
   paintRitual(animate);
 }
@@ -738,42 +902,59 @@ el('begin-ritual').addEventListener('click',()=>{
   if(state!=='waiting')return;
   if(!saveFarewellNote()){el('farewell-note').closest('details')!.open=true;el('farewell-note').focus();return;}
   journey.ritual??={laid:false,lightKey:'',signature:''};
+  ritualAction='still';ritualSealing=false;ritualComplete=undefined;setRitualBusy(false);
   ritualStep=journey.ritual.lightKey?2:journey.ritual.laid?1:0;
   el<HTMLInputElement>('ritual-signature').value=journey.ritual.signature;
   stopClock();sound.stop();ritualDialog.showModal();showRitualStep();el('ritual-title').focus();
 });
-el('ritual-signature').addEventListener('input',()=>{journey.ritual!.signature=el<HTMLInputElement>('ritual-signature').value;el('ritual-error').textContent='';});
+el('ritual-signature').addEventListener('input',()=>{journey.ritual!.signature=el<HTMLInputElement>('ritual-signature').value;el('ritual-error').textContent='';paintRitual(false,'still');});
 el('ritual-back').addEventListener('click',()=>{ritualStep=Math.max(0,ritualStep-1);showRitualStep();el('ritual-title').focus();});
-el('ritual-next').addEventListener('click',()=>{
-  if(ritualStep===0){journey.ritual!.laid=true;ritualStep=1;sound.found();showRitualStep(true);el('ritual-title').focus();}
+function setRitualBusy(busy:boolean){
+  ritualDialog.setAttribute('aria-busy',String(busy));
+  for(const name of ['ritual-next','ritual-back','ritual-close','ritual-paper','ritual-candle','ritual-stamp','ritual-signature'])el<HTMLButtonElement|HTMLInputElement>(name).disabled=busy;
+}
+function advanceRitual(){
+  if(!ritualDialog.open||ritualSealing)return;
+  if(ritualStep===0){journey.ritual!.laid=true;ritualStep=1;sound.found();ritualAction='fold';showRitualStep(true);el('ritual-title').focus();}
   else if(ritualStep===1){if(!journey.ritual!.lightKey){error('ritual-error','先选一盏想留下的灯。');return;}ritualStep=2;showRitualStep();el('ritual-signature').focus();}
-  else try{sealRitual(identity,journey);releasePreview();ritualDialog.close();lightsOut();}catch(e){error('ritual-error',e);el('ritual-signature').focus();}
+  else try{
+    sealRitual(identity,journey);releasePreview();ritualSealing=true;setRitualBusy(true);el('ritual-next').textContent='正在收好这一程…';sound.lamp();
+    ritualComplete=()=>{ritualSealing=false;setRitualBusy(false);ritualDialog.close();lightsOut();};paintRitual(true,'seal');
+  }catch(e){error('ritual-error',e);el('ritual-signature').focus();}
+}
+el('ritual-next').addEventListener('click',advanceRitual);
+el('ritual-paper').addEventListener('click',advanceRitual);
+el('ritual-stamp').addEventListener('click',advanceRitual);
+el('ritual-candle').addEventListener('click',()=>{
+  if(!journey.ritual?.lightKey){el('ritual-lights').querySelector<HTMLButtonElement>('button')?.focus();return;}
+  sound.found();paintRitual(true,'light');
 });
 el('ritual-close').addEventListener('click',()=>ritualDialog.close());
-ritualDialog.addEventListener('close',()=>{cancelAnimationFrame(ritualRaf);if(state==='waiting')animateWaiting();});
+ritualDialog.addEventListener('cancel',event=>{if(ritualSealing)event.preventDefault();});
+ritualDialog.addEventListener('close',()=>{cancelAnimationFrame(ritualRaf);ritualComplete=undefined;if(state==='waiting')animateWaiting();});
 document.addEventListener('visibilitychange',()=>{if(ritualDialog.open)paintRitual();});
 function saveFarewellNote(){
-  try{const note=validateFarewellNote(el<HTMLTextAreaElement>('farewell-note').value);journey.farewellNote=note;el('farewell-note-error').textContent='';el('farewell-note-status').textContent=`${count(note)} / 120 字 · ${note?'已放进这次旅程，纪念票和回忆册会一起收好':'可留白'}`;el<HTMLButtonElement>('use-project-note').disabled=!identity.regret||Boolean(note);return true;}
+  try{const note=validateFarewellNote(el<HTMLTextAreaElement>('farewell-note').value);journey.farewellNote=note;el('farewell-note-error').textContent='';el('farewell-note-status').textContent=`${count(note)} / 120 字 · ${note?'已放进这次旅程，纪念票和回忆册会一起收好':'可留白'}`;el<HTMLButtonElement>('use-project-note').disabled=!identity.regret||Boolean(note);if(state==='waiting')draw();return true;}
   catch(e){error('farewell-note-error',e);return false;}
 }
 el('farewell-note').addEventListener('input',saveFarewellNote);
 el('use-project-note').addEventListener('click',()=>{if(state!=='waiting'||!identity.regret||el<HTMLTextAreaElement>('farewell-note').value.trim())return;el<HTMLTextAreaElement>('farewell-note').value=identity.regret;saveFarewellNote();});
+function refreshCeremony(){
+  if(!ceremonyWords)return;
+  el<HTMLProgressElement>('ceremony-progress').value=dark;
+  const chapter=dark<.22?'01 / 收好这一程':dark<.55?'02 / 把心意留下':'03 / 让这一程慢慢远去';
+  if(el('ceremony-chapter').textContent!==chapter)el('ceremony-chapter').textContent=chapter;
+  const line=dark<.18&&rememberedPage(identity,journey)?'这一页，交给你。':dark<.40?ceremonyWords.luggage:dark<.62?ceremonyWords.signal:dark<.82?'谢谢你陪我走到这里。':ceremonyWords.closing;
+  if(el('departure-voice').textContent!==line)el('departure-voice').textContent=line;
+}
 function lightsOut(){
   if(!['waiting','done'].includes(state))return;
   if(state==='waiting'&&!saveFarewellNote()){el('farewell-note').closest('details')!.open=true;el('farewell-note').focus();return;}
   dark=0;stationRipples=[];el('station-story').hidden=true;el<HTMLProgressElement>('ceremony-progress').value=0;el('ceremony-chapter').textContent='01 / 收好这一程';
-  stopClock();setState('fading');sound.stop();sound.lamp();const began=performance.now(),words=farewellLines(identity,journey);
+  stopClock();setState('fading');sound.stop();sound.lamp();ceremonyWords=farewellLines(identity,journey);
   if(reduced.checked){finish();return;}
   el('stage-frame').scrollIntoView({block:'start',behavior:'instant'});el('skip-ceremony').focus({preventScroll:true});
-  function fade(now:number){
-    if(state!=='fading')return;dark=Math.min(1,(now-began)/9000);
-    el<HTMLProgressElement>('ceremony-progress').value=dark;
-    const chapter=dark<.22?'01 / 收好这一程':dark<.55?'02 / 把心意留下':'03 / 让这一程慢慢远去';if(el('ceremony-chapter').textContent!==chapter)el('ceremony-chapter').textContent=chapter;
-    const line=dark<.18&&rememberedPage(identity,journey)?'这一页，交给你。':dark<.40?words.luggage:dark<.62?words.signal:dark<.82?'谢谢你陪我走到这里。':words.closing;
-    if(el('departure-voice').textContent!==line)el('departure-voice').textContent=line;
-    draw();if(dark>=1)finish();else raf=requestAnimationFrame(fade);
-  }
-  raf=requestAnimationFrame(fade);
+  refreshCeremony();draw();resumeClock();
 }
 el('replay-ceremony').addEventListener('click',()=>{if(state==='done')lightsOut();});
 el('skip-ceremony').addEventListener('click',()=>{if(state==='fading')finish();});
@@ -805,24 +986,25 @@ el('save-handover').addEventListener('click',()=>{
 function syncMute(){el('mute').textContent=sound.muted?'声音：关':'声音：开';el('mute').setAttribute('aria-pressed',String(sound.muted));settingsSound.checked=!sound.muted;}
 el('mute').addEventListener('click',()=>{sound.setMuted(!sound.muted);syncMute();if(!sound.muted)void enableSound();});
 el('open-settings').addEventListener('click',()=>{
+  stopGreeting();
   if(settings.open)return;resumeAfterSettings=['playing','cleared','memory'].includes(state);if(resumeAfterSettings)pause();
-  if(state==='waiting'||state==='opening')stopClock();
+  if(['waiting','opening','fading'].includes(state))stopClock();sound.stop();
   settingsReduced.checked=reduced.checked;syncMute();settings.showModal();
 });
-settings.addEventListener('close',()=>{if(resumeAfterSettings&&!document.hidden)resume();if(state==='waiting')animateWaiting();else if(state==='done')animateStationRipples();else if(state==='opening'&&!document.hidden){if(reduced.checked)completeOpening();else{lastStamp=performance.now();raf=requestAnimationFrame(tick);}}else if(['input','reading'].includes(state))animateCover();resumeAfterSettings=false;});
+settings.addEventListener('close',()=>{if(resumeAfterSettings&&!document.hidden)resume();if(state==='done')animateStationRipples();else if(state==='opening'&&reduced.checked&&!document.hidden)completeOpening();else if(['input','reading'].includes(state))animateCover();else resumeClock();resumeAfterSettings=false;draw();});
 settingsSound.addEventListener('change',()=>{sound.setMuted(!settingsSound.checked);syncMute();if(!sound.muted)void enableSound();});
-function syncReduced(){if(reduced.checked&&state==='fading'){finish();}settingsReduced.checked=reduced.checked;el('app').dataset.reduced=String(reduced.checked);motion=undefined;queued=[];pickupAt=undefined;pulses=[];if(['input','reading'].includes(state))animateCover();else if(state==='waiting')animateWaiting();draw();}
+function syncReduced(){if(reduced.checked&&state==='fading'){finish();}settingsReduced.checked=reduced.checked;el('app').dataset.reduced=String(reduced.checked);motion=undefined;queued=[];pickupAt=undefined;pulses=[];if(['input','reading'].includes(state))animateCover();else resumeClock();draw();}
 settingsReduced.addEventListener('change',()=>{reduced.checked=settingsReduced.checked;syncReduced();});
 reduced.addEventListener('change',syncReduced);guides.addEventListener('change',draw);
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){if(['playing','cleared','memory'].includes(state))pause();if(state==='waiting'||state==='opening')stopClock();if(['input','reading'].includes(state))stopCover();if(state==='fading')finish();sound.suspend();}
-  else if(state==='waiting')animateWaiting();else if(state==='opening'){lastStamp=performance.now();raf=requestAnimationFrame(tick);}else if(['input','reading'].includes(state))animateCover();
+  if(document.hidden){stopGreeting();if(['playing','cleared','memory'].includes(state))pause();stopClock();stopCover();sound.suspend();}
+  else {draw();if(['input','reading'].includes(state))animateCover();else resumeClock();}
 });
 window.addEventListener('pagehide',()=>{stopClock();stopCover();sound.stop();});
-window.addEventListener('pageshow',event=>{if(event.persisted){if(state==='playing')pause();if(state==='waiting')animateWaiting();else if(state==='opening'){lastStamp=performance.now();raf=requestAnimationFrame(tick);}else if(['input','reading'].includes(state))animateCover();}});
+window.addEventListener('pageshow',event=>{if(event.persisted){if(state==='playing')pause();if(['input','reading'].includes(state))animateCover();else resumeClock();}});
 const cancelImport=setupImport(enterConfirm);
 reduced.checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
 el('app').dataset.reduced=String(reduced.checked);
 stage.width=WIDTH;stage.height=HEIGHT;date.value=localDate();syncMute();
-if(ctx&&!reduced.checked){setState('opening');draw();lastStamp=performance.now();raf=requestAnimationFrame(tick);}else{setState('input');draw();}
+if(ctx&&!reduced.checked){setState('opening');draw();resumeClock();}else{setState('input');draw();}
 if(!ctx)error('input-error','当前浏览器不支持画布。请使用支持 Canvas 的浏览器，项目内容不会被改动。');

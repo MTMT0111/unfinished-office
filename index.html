@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="/src/style.css">
   <link rel="stylesheet" href="/src/journey.css">
   <link rel="stylesheet" href="/src/experience.css">
+  <link rel="stylesheet" href="/src/experience-upgrade.css">
+  <link rel="stylesheet" href="/src/project-showcase.css">
 </head>
 <body>
   <a class="skip-link" href="#input-panel">跳至项目登记</a>
@@ -21,29 +23,35 @@
     <section class="theatre" aria-labelledby="headline">
       <div class="intro">
         <p class="eyebrow" id="project-label">夜班收件 · 和项目同行</p>
-        <h1 id="headline">再走一小段</h1>
-        <p class="cover-heart">陪你很久的项目，值得好好回看。<br>收尾、暂歇、交接，都可以从这里出发。</p>
+        <h1 id="headline">烂尾事务所</h1>
+        <p class="cover-heart">把认真做过的事收好，把还没做完的事安放。<br>带着自己的项目，再走一小段。</p>
         <ol class="cover-route" aria-label="七站旅程：雨后小径、萤火渡口、旧日温室、屋顶微光、回声工坊、留白书库、末班站台"><li>小径</li><li>渡口</li><li>温室</li><li>屋顶</li><li>工坊</li><li>书库</li><li>站台</li></ol>
         <div id="sample-row" class="sample-row"><button id="sample-weather" type="button" class="sample"><span class="sample-icon" aria-hidden="true">☂</span><span class="sample-title">天气 App</span><span class="sample-arrow" aria-hidden="true">→</span></button><button id="sample-novel" type="button" class="sample"><span class="sample-icon" aria-hidden="true">▤</span><span class="sample-title">第三章小说</span><span class="sample-arrow" aria-hidden="true">→</span></button><a class="register-link" href="#input-panel"><span class="sample-icon" aria-hidden="true">＋</span><span class="sample-title">带上我的项目</span><span class="sample-arrow" aria-hidden="true">→</span></a></div>
       </div>
       <div id="stage-frame"><div id="game-hud" class="game-hud" hidden><div><span id="chapter-number" class="eyebrow"></span><h2 id="chapter-title"></h2></div><span id="memory-indicator"></span></div>
       <div class="stage-holder"><div id="stage-wrap">
         <canvas id="stage" width="384" height="240" tabindex="0" role="img" aria-describedby="game-objective board-description" aria-label="森林中的你和项目幽灵">你的浏览器需要支持 Canvas 才能展示像素游戏。</canvas>
-        <div id="opening-panel" class="opening-panel" hidden aria-live="polite"><span class="eyebrow">夜班开门</span><p id="opening-line">夜班刚刚亮灯。</p><button id="skip-opening" class="quiet" type="button">跳过</button></div>
         <div id="clear-panel" class="scene-panel" hidden><span class="eyebrow">✓</span><h2 id="clear-title"></h2><p id="clear-memory"></p><button id="next-level" class="primary" type="button">下一站 →</button></div>
         <div id="paused-panel" class="scene-panel" hidden><h2>歇一会儿</h2><button id="resume-game" class="primary" type="button">继续走</button></div>
         <button id="lamp-hotspot" type="button" aria-label="关闭站台吊灯" hidden></button>
         <button id="city-secret" class="city-secret" type="button" aria-label="看看街角那盏特别的灯" title="这盏灯，好像在等你" hidden>✦</button>
-      </div></div></div>
+      </div></div>
+      <div id="companion-strip" class="companion-strip" hidden><button id="greet-companion" class="companion-portrait" type="button" aria-label="和伙伴打个招呼" title="和伙伴打个招呼"><canvas id="companion-portrait" width="48" height="48" aria-hidden="true"></canvas></button><div><span id="companion-name" class="eyebrow">同行伙伴</span><p id="companion-line" role="status" aria-live="polite">我在这儿。一起慢慢走。</p></div></div>
+      <div id="opening-panel" class="opening-panel" hidden>
+        <div id="opening-progress" class="opening-progress" aria-hidden="true"><span><i></i></span><span><i></i></span><span><i></i></span></div>
+        <span id="opening-chapter" class="eyebrow">雨夜来访</span><p id="opening-line" aria-live="polite" aria-atomic="true">夜班刚刚亮灯。</p>
+        <div class="opening-actions"><button id="skip-opening" class="quiet" type="button">跳过开场</button><button id="opening-next" type="button">灯下看看</button></div>
+      </div></div>
       <section id="memory-panel" class="memory-panel" aria-labelledby="memory-title" hidden>
         <span id="memory-chapter" class="eyebrow"></span><h2 id="memory-title"></h2><p id="memory-keepsake" class="keepsake-caption"></p><nav id="memory-pages" class="page-tabs" aria-label="这一站的回忆" hidden><button type="button" data-memory-mode="story" aria-current="page">翻看项目故事</button><button type="button" data-memory-mode="relic">亲手整理一件 →</button></nav>
         <article id="story-card" class="story-card"><span id="story-scene" class="eyebrow"></span><div id="memory-text" class="story-lines"></div><small id="memory-source" class="source"></small><p id="short-memory-guide" class="note" hidden>这一关已经走完。可以翻看「亲手整理一件」，把原件珍藏、交接或暂存，再带着它去站台；留白也可以。</p><div id="memory-evidence"></div></article><section id="relic-desk" class="relic-desk" aria-label="项目遗物整理台" hidden></section>
         <details id="future-note" class="future-note" hidden><summary>带给下一程的一句话 <small>可留白</small></summary><p id="future-context"></p><label for="next-step">可以是收获、祝福，也可以是想做的小事</label><input id="next-step" type="text" placeholder="例如：记得给自己留出休息的时间" aria-describedby="next-step-error"><p id="next-step-error" class="error" role="alert"></p></details>
-        <div class="bookmark-action"><button id="bookmark-memory" type="button" class="quiet" aria-pressed="false" hidden>夹上书签，留下这一页</button></div>
+        <div class="bookmark-action"><button id="bookmark-memory" type="button" class="quiet" aria-pressed="false" hidden>夹上书签，留下这一页</button><button id="memory-echo" type="button" class="quiet">为这段回忆留一颗星</button></div>
         <details id="memory-write"><summary>补记那一天</summary><label class="sr-only" for="memory-note">你亲历的回忆，最多 120 字</label><textarea id="memory-note" rows="2" placeholder="那天你在做什么？有什么是提交记录没写下的？最多 120 字。"></textarea><p id="memory-note-error" class="error" role="alert"></p><button id="save-memory" type="button">收进回忆册</button></details>
         <div class="actions"><button id="memory-back" class="quiet" type="button">回关卡看看</button><button id="memory-continue" class="primary" type="button">继续走 →</button></div>
       </section>
       <div id="game-controls" hidden>
+        <details id="project-exhibit" class="project-exhibit"><summary id="project-exhibit-title">这一程的项目</summary><div id="journey-showcase"></div></details>
         <details id="city-workbench" class="city-workbench"><summary id="city-workbench-title">项目体验 · 输入城市</summary><form id="city-form"><label for="city-input">这一程，想去哪个城市？</label><div class="city-input-row"><input id="city-input" type="text" placeholder="北京 / New York" maxlength="80"><button type="submit">抵达</button></div><label for="city-season">场景风格</label><select id="city-season"><option value="night">城市夜色</option><option value="snow">瑞雪</option><option value="christmas">圣诞灯火</option><option value="halloween">南瓜之夜</option></select><div class="city-presets"><button type="button" data-city="北京" data-season="snow">北京 · 瑞雪</button><button type="button" data-city="纽约" data-season="christmas">纽约 · 圣诞</button></div><p id="city-status" class="note" role="status">城市会改变沿途建筑与灯光，场景天气由你选择。</p></form></details>
         <button id="companion-light" type="button" aria-pressed="false" hidden>同行灯 · 照亮两人的下一步</button>
         <div class="cargo-card"><span id="cargo-label" class="eyebrow"></span><div id="parcel-list" class="parcel-list" role="group" aria-label="行李标签，点击在画面中找它"></div><details id="cargo-details"><summary id="cargo-text"></summary><p id="cargo-detail"></p><small id="cargo-source"></small></details></div>
@@ -64,7 +72,7 @@
       <div id="leave-prompt" class="inline-prompt" hidden><p>返回项目页？本次关卡进度会重置。</p><div class="actions"><button id="keep-show" type="button">继续旅程</button><button id="leave-show" class="quiet" type="button">返回</button></div></div>
       <section id="departure-panel" class="departure-panel" hidden aria-label="到站后的告别"><p id="departure-memory"></p><p id="departure-choice" class="note"></p><p id="departure-voice" class="departure-voice" role="status"></p><div id="ceremony-controls" hidden><p id="ceremony-chapter" class="eyebrow"></p><progress id="ceremony-progress" max="1" value="0" aria-label="告别动画进度"></progress><button id="skip-ceremony" type="button" class="quiet">收好这一幕 →</button></div><article id="station-story" class="station-story" hidden aria-live="polite"><p id="station-story-topic" class="eyebrow"></p><h2 id="station-story-title"></h2><div id="station-story-lines"></div><small id="station-story-source"></small><button id="station-open-diary" type="button" class="quiet">翻开完整日记 →</button></article></section>
       <div id="station-intent-panel" class="farewell-card station-intent" hidden><label for="station-intent">到了站台，也可以换一种心意</label><select id="station-intent" aria-describedby="station-intent-note"></select><p id="station-intent-note" class="note" aria-live="polite"></p><details class="station-letter"><summary>留一封短信给它 <small>可留白 · 随纪念保存</small></summary><label for="farewell-note">走了这么久，最后想对它说什么？</label><textarea id="farewell-note" rows="3" aria-describedby="farewell-note-status" placeholder="谢谢你陪我走过这些年。"></textarea><p id="farewell-note-status" class="note" role="status">0 / 120 字 · 写下后会随这次旅程保留</p><button id="use-project-note" type="button" class="quiet">带上出发前写的心意</button><p id="farewell-note-error" class="error" role="alert"></p></details><small>关灯只是结束这次同行。想多坐一会儿，就先留在这里。</small></div>
-      <details id="echo-atlas" class="echo-atlas" hidden><summary>抬头，看看我们留下的星光</summary><p class="note">每颗星，都是途中亲手收下的一段回声。点星星或下面的名字，再听一次。</p><div id="echo-stars" class="echo-stars"></div></details>
+      <details id="echo-atlas" class="echo-atlas" hidden><summary>回声星图 · 留下、牵挂与带走</summary><p id="station-echo-summary" class="note"></p><div id="echo-stars" class="echo-stars"></div><button id="station-echo-add" type="button" class="quiet">整理一段项目回声</button></details>
       <div id="lamp-controls" class="actions" hidden><button id="begin-ritual" class="primary" type="button">亲手完成这场告别</button><button id="lamp" type="button">关灯，今天先到这里</button></div>
     </section>
 
@@ -72,7 +80,7 @@
       <div class="section-title"><span class="eyebrow">接收登记</span><h2 id="input-title">项目资料</h2></div>
       <div class="source-tabs" role="group" aria-label="项目来源"><button id="source-folder" type="button" aria-pressed="true">电脑文件夹</button><button id="source-github" type="button" aria-pressed="false">GitHub</button><button id="source-manual" type="button" aria-pressed="false">粘贴文字</button></div>
       <div id="folder-source" class="source-pane"><button id="choose-folder" type="button">选择项目文件夹 ↗</button><input id="folder-files" type="file" webkitdirectory multiple hidden><p class="note">只读少量说明与源码，不运行或修改项目。</p></div>
-      <form id="github-source" class="source-pane" hidden><div class="github-account"><span id="github-account-state" class="note">检查登录状态…</span><button id="github-login" type="button" hidden>连接 ↗</button></div><label for="github-query">仓库名、关键词或链接</label><div class="search-row"><input id="github-query" type="text" placeholder="搜索你的仓库" autocomplete="off"><button id="find-repository" type="submit">查找</button></div><div id="repository-results" class="repository-results" aria-live="polite"></div></form>
+      <form id="github-source" class="source-pane" hidden><div class="github-account"><span id="github-account-state" class="note">公开项目无需登录</span><button id="github-login" type="button" hidden>登录以读取私有项目 ↗</button></div><label for="github-query">仓库名、关键词或链接</label><div class="search-row"><input id="github-query" type="text" placeholder="项目关键词 / owner/repo / GitHub 链接" autocomplete="off"><button id="find-repository" type="submit">查找</button></div><p class="note">公开项目直接查找；私有项目可选登录后读取。</p><p id="github-local-access" class="note" hidden>当前离线页只能查找公开项目。<a id="github-local-link" href="http://127.0.0.1:4188/#github-query=">打开本机完整版，读取已授权的私有项目 ↗</a></p><div id="repository-results" class="repository-results" aria-live="polite"></div></form>
       <p id="import-status" class="note" role="status" aria-live="polite"></p><a id="api-service-status" class="note" href="https://status.deepseek.com/" target="_blank" rel="noopener noreferrer" hidden>查看 DeepSeek 服务状态 ↗</a><p id="import-error" class="error" role="alert"></p>
       <button id="cancel-import" type="button" class="quiet" hidden>取消，保留当前材料</button>
       <section id="materials" class="materials" aria-labelledby="materials-title" hidden><div class="materials-heading"><h3 id="materials-title">项目材料</h3><span id="materials-count" class="note"></span></div><p id="materials-note" class="note"></p><details id="milestone-details" class="milestone-details" hidden><summary id="milestone-summary"></summary><p id="milestone-note" class="note"></p><div class="history-travel"><label for="history-before">回到哪一天以前？ <small>留空查看最近记录</small></label><div class="city-input-row"><input id="history-before" type="date" min="1970-01-01" max="2099-12-31"><button id="load-history" type="button">翻找旧记录</button></div><p id="history-status" class="note" role="status"></p></div><div id="milestone-list"></div><div id="milestone-preview"></div></details><details id="material-details"><summary id="materials-summary">查看本次所选材料</summary><div id="material-list"></div></details><div class="actions end"><button id="local-review" type="button" class="quiet">手动整理</button><button id="analyze-project" type="button" class="primary">生成项目档案 →</button></div></section>
@@ -90,10 +98,10 @@
 
     <section id="confirm-panel" class="paper" aria-labelledby="confirm-title" hidden>
       <div class="section-title"><span class="eyebrow">出发前</span><h2 id="confirm-title">它的行李</h2><p id="confirm-note"></p></div>
-      <nav class="page-tabs" aria-label="出发前的三个步骤"><button type="button" data-preflight="project" aria-current="step">01 项目原件</button><button type="button" data-preflight="heart">02 同行心意</button><button type="button" data-preflight="scene">03 目的地</button></nav>
+      <nav class="page-tabs" aria-label="出发前的项目与可选设置"><button type="button" data-preflight="project" aria-current="step">项目模样</button><button type="button" data-preflight="heart">同行心意</button><button type="button" data-preflight="scene">场景与伙伴</button></nav>
       <form id="confirm-form" novalidate>
-        <fieldset class="play-mode itinerary"><legend>今天，陪它走多远？</legend><label><input id="route-full" type="radio" name="itinerary" value="full" checked><span>七站旅程<small>慢慢回看，一路同行</small></span></label><label><input id="route-one" type="radio" name="itinerary" value="one"><span>一站同行<small>一关解谜 → 整理遗物 → 正式告别</small></span></label></fieldset>
-        <section id="preflight-project" class="preflight-page"><div class="section-title"><h3>那些真实留下的东西</h3><p class="note">翻一页 README，看一段代码，或带上熟悉的项目截图。</p></div><div id="project-media"></div><div class="media-tools"><label class="file-button" for="project-photos">添加照片 / 截图<input id="project-photos" type="file" accept="image/png,image/jpeg,image/webp" multiple></label><button id="clear-photos" type="button" class="quiet" hidden>移除图片</button></div><p id="photo-status" class="note" role="status">最多 4 张，仅用于本次旅程，不发送给分析服务。</p><details><summary>项目摘要与来源</summary><div id="confirm-keywords" class="keyword-grid"></div></details></section>
+        <fieldset class="play-mode itinerary"><legend>今天，陪它走多远？</legend><label><input id="route-one" type="radio" name="itinerary" value="one" checked><span>一站同行<small>整理一段回忆，完成一次告别</small></span></label><label><input id="route-full" type="radio" name="itinerary" value="full"><span>七站旅程<small>带上更多片段，慢慢回看</small></span></label></fieldset>
+        <section id="preflight-project" class="preflight-page"><div id="project-showcase"></div><div class="media-tools"><label class="file-button" for="project-photos">带上照片 / 截图<input id="project-photos" type="file" accept="image/png,image/jpeg,image/webp" multiple></label><button id="clear-photos" type="button" class="quiet" hidden>移除图片</button></div><p id="photo-status" class="note" role="status">最多 4 张，仅用于本次旅程，不发送给分析服务。</p><details open><summary>项目报告与来源</summary><div id="confirm-keywords" class="keyword-grid"></div></details></section>
         <section id="preflight-heart" class="preflight-page" hidden>
         <div class="farewell-card"><label for="farewell-intent">这次同行，你想怎样送别？</label><p class="note">多年的投入，有收获，也可能有不舍。由你决定这一程的意义。</p><select id="farewell-intent" aria-describedby="farewell-intent-note"></select><p id="farewell-intent-note" class="intent-response" role="status"></p><small>到站后仍能改主意，已经走过的路会保留。</small></div>
         <details id="edit-facts"><summary>核对资料与来源 / 修改</summary>
@@ -111,41 +119,46 @@
         <label class="check"><input id="reduced" type="checkbox">减少动态效果</label>
         </section>
         <p id="confirm-error" class="error" role="alert"></p>
-        <div class="actions end preflight-actions"><button id="back" class="quiet" type="button">返回</button><button id="preflight-next" type="button">下一页 →</button><button id="start" type="submit" class="primary">一起出发 →</button></div>
+        <div class="actions end preflight-actions"><button id="back" class="quiet" type="button">返回</button><button id="preflight-next" type="button">再选一份心意</button><button id="start" type="submit" class="primary">带它出发 →</button></div>
       </form>
     </section>
 
     <section id="result-panel" class="result" aria-labelledby="result-title" hidden>
       <nav class="page-tabs" aria-label="旅程纪念"><button type="button" data-result-page="ticket" aria-current="page">纪念票</button><button type="button" data-result-page="memories">回忆册</button><button type="button" data-result-page="project">项目原件</button><button id="echo-tab" type="button" data-result-page="echoes" hidden>回声星图</button><button id="ritual-tab" type="button" data-result-page="ritual" hidden>告别记</button></nav>
-      <span class="eyebrow">同行纪念票</span><h2 id="result-title">今天先到这里</h2><p id="result-name"></p><p id="result-intent" class="note"></p><p id="journey-stats" class="note"></p>
+      <header class="result-overview"><span class="eyebrow">同行纪念票</span><h2 id="result-title">今天先到这里</h2><p id="result-name"></p><p id="result-intent" class="note"></p><p id="journey-stats" class="note"></p></header>
       <div id="result-ticket" class="result-page"><img id="memorial-preview" alt="你和项目幽灵在夜间站台的告别纪念票" hidden>
       <aside id="result-letter" class="farewell-letter" hidden><small>你留给项目的短信</small><p id="result-letter-text"></p></aside><p id="ending-choice" class="ending-choice" hidden></p>
       <div id="remembered-page" class="remembered-page" hidden><small>你想留下的这一页</small><p id="remembered-title"></p><small id="remembered-source"></small><button id="reopen-bookmark" class="quiet" type="button">再翻这一页 →</button></div>
       <div id="ending-step" class="future-note ending-step" hidden><small>带给下一程的一句话</small><p id="ending-step-text"></p></div>
       <div class="date-row"><label class="check"><input id="include-date" type="checkbox">写下这次告别的日期</label><label id="date-label" for="memorial-date" hidden>保留日期<input id="memorial-date" type="date" aria-label="纪念图日期"></label></div>
       </div>
-      <section id="result-echoes" class="result-page" hidden><p class="eyebrow">没有白走的夜路</p><h3>那些字，后来成了星光</h3><canvas id="echo-atlas-canvas" width="384" height="120" role="img" aria-label="回声星图，下方按钮可回看原文"></canvas><p class="note">点一颗星，再听一次。这里只留你亲手收下的片段；没有集齐，也是一片属于你的夜空。</p><div id="result-echo-stars" class="echo-stars"></div></section>
+      <section id="result-echoes" class="result-page" hidden><p class="eyebrow" id="echo-project-name"></p><h3>这段投入，留下了什么</h3><canvas id="echo-atlas-canvas" width="384" height="120" role="img" aria-label="回声星图，按留下、牵挂和带走分区"></canvas><p id="result-echo-summary" class="note"></p><nav id="echo-filters" class="echo-filters" aria-label="按心意回看"><button type="button" data-echo-filter="all" aria-pressed="true">全部</button><button type="button" data-echo-filter="kept" aria-pressed="false">留下</button><button type="button" data-echo-filter="unresolved" aria-pressed="false">牵挂</button><button type="button" data-echo-filter="carry" aria-pressed="false">带走</button></nav><div id="result-echo-stars" class="echo-stars"></div><p id="echo-filter-empty" class="note" hidden>这片星空暂时留白。</p><button id="result-echo-add" type="button" class="quiet">整理一段项目回声</button></section>
       <section id="result-ritual" class="result-page ritual-receipt" hidden><p class="eyebrow">烂尾事务所 · 亲手封存</p><h3>这一程，郑重收好</h3><div id="ritual-receipt"></div><p class="note">这是你的告别记录，不是项目完工证明。<br>保存纪念票或回忆册，也会保存这份落款。</p></section>
-      <section id="result-project" class="result-page" hidden><h3>项目仍在这里</h3><div id="result-media"></div><details class="result-dossier"><summary>项目档案 / 更新日记</summary><div id="result-keywords" class="keyword-grid"></div></details></section>
+      <section id="result-project" class="result-page" hidden><h3>项目仍在这里</h3><div id="result-showcase"></div><details class="result-dossier"><summary>项目档案 / 更新日记</summary><div id="result-keywords" class="keyword-grid"></div></details></section>
       <section id="result-memories" class="result-page" hidden><div id="relic-collection" class="relic-collection" hidden></div><p id="album-empty" class="note">这次没有翻开的回忆，可以下一次再看。</p><details id="album-section" class="result-dossier" tabindex="-1" hidden open><summary>翻翻这一路的回忆</summary><div id="memory-album"></div></details></section>
       <p id="export-status" class="note" role="status">正在整理纪念画面…</p><p id="export-error" class="error" role="alert"></p>
       <div class="actions"><button id="download" class="primary" type="button" disabled>保存纪念票</button><button id="save-book" type="button">保存回忆册</button><button id="save-handover" type="button" hidden>下载项目交接单</button><button id="replay-ceremony" type="button">重看告别</button><button id="replay" type="button">再走一次</button><button id="new-project" class="quiet" type="button">换一个项目</button><button id="retry-export" type="button" hidden>重新生成</button></div>
       <p id="book-status" class="note" role="status"></p>
       <p class="note"><a id="open-image" target="_blank" rel="noopener" hidden>打不开下载？打开图片后手动保存</a></p>
     </section>
+    <div id="echo-feedback" class="echo-feedback" role="status" hidden><span id="echo-feedback-text"></span><button id="echo-undo-remove" type="button">撤销撤回</button></div>
     <footer><span>一段小小的同行</span></footer>
   </main>
   <dialog id="echo-dialog" class="settings-dialog ritual-dialog echo-dialog" aria-labelledby="echo-title">
     <div class="settings-heading"><p class="eyebrow">夜路拾音 · 回声星图</p><button id="echo-close" class="quiet" type="button">回到旅程</button></div>
     <h2 id="echo-title" tabindex="-1"></h2>
+    <label for="echo-chapter">收在哪一站</label><select id="echo-chapter"></select>
+    <label for="echo-material">记住哪一段</label><select id="echo-material"></select>
     <canvas id="echo-canvas" width="384" height="180" aria-label="项目纸页化为光点，汇入夜空中的一颗星"></canvas>
     <pre id="echo-text"></pre><small id="echo-source"></small><a id="echo-original" target="_blank" rel="noopener noreferrer" hidden>查看原始提交 ↗</a>
-    <p id="echo-status" class="note" role="status"></p><div class="actions"><button id="echo-keep" class="primary" type="button">把这段回声留在夜空</button></div>
+    <fieldset class="echo-kind"><legend>对你而言，它属于哪里？</legend><label><input type="radio" name="echo-kind" value="kept"><span>留下</span></label><label><input type="radio" name="echo-kind" value="unresolved"><span>牵挂</span></label><label><input type="radio" name="echo-kind" value="carry"><span>带走</span></label></fieldset>
+    <label for="echo-reflection">给这颗星留一句话 <small>选填</small></label><textarea id="echo-reflection" rows="2" placeholder="例如：第一次把这个小功能做出来时，我很开心。"></textarea><p id="echo-reflection-status" class="note" role="status"></p>
+    <p id="echo-status" class="note" role="status"></p><div class="actions"><button id="echo-remove" class="quiet" type="button" hidden>撤回这颗星</button><button id="echo-another" type="button" hidden>收好并继续整理</button><button id="echo-update" type="button" hidden>保存这份心意</button><button id="echo-keep" class="primary" type="button">收进回声星图</button></div>
   </dialog>
   <dialog id="farewell-ritual" class="settings-dialog ritual-dialog" aria-labelledby="ritual-title">
     <div class="settings-heading"><p id="ritual-progress" class="eyebrow" aria-live="polite"></p><button id="ritual-close" class="quiet" type="button">先回站台</button></div>
     <h2 id="ritual-title" tabindex="-1"></h2>
-    <canvas id="ritual-canvas" width="384" height="180" aria-label="窗前的告别桌：未竟之事、纪念灯与落款纸"></canvas>
+    <div class="ritual-table"><canvas id="ritual-canvas" width="384" height="180" aria-label="窗前的告别桌：未竟之事、纪念灯与落款纸"></canvas><button id="ritual-paper" class="ritual-hotspot" type="button" aria-label="折好桌上的未竟之页" title="折好这一页"></button><button id="ritual-candle" class="ritual-hotspot" type="button" aria-label="选择灯下留下的东西" title="点亮纪念灯" hidden></button><button id="ritual-stamp" class="ritual-hotspot" type="button" aria-label="盖章封存这次告别记" title="盖章封存" hidden></button></div>
     <section id="ritual-page-0"><p>不必把它说成完成了。把还没做的那一页折好，让它有一个停靠的地方。</p><blockquote id="ritual-unfinished"></blockquote><p class="note">这是对资料的承认，不会删除代码，也不替你关闭仓库。</p></section>
     <section id="ritual-page-1" hidden><p>选一件真实留下的东西，为它点灯。没有选定的原件，也可以只为这些年的投入留一盏灯。</p><div id="ritual-lights" class="ritual-lights"></div></section>
     <section id="ritual-page-2" hidden><p id="ritual-intent"></p><p id="ritual-kept"></p><label for="ritual-signature">为自己落款 <span class="hint">可不署名 · 最多 24 字</span></label><input id="ritual-signature" type="text" autocomplete="off" placeholder="名字、称呼，或当年用过的昵称"><p class="note">封存的是这次告别的记录。你的项目和以后作决定的自由都还在。</p></section>

@@ -7,19 +7,36 @@ import { responseLines } from './stream.ts';
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 export function setupImport(onConfirm:(identity:Identity)=>void):()=>void{
   let project:Project|null=null,controller:AbortController|null=null,configured=false;
+  let supplementalProject:Project|null=null;
+  let publicFallback=location.protocol==='file:';
   const key=el<HTMLInputElement>('api-key'),base=el<HTMLInputElement>('api-base'),model=el<HTMLInputElement>('api-model');
-  function busy(active:boolean){
+  const offline=location.protocol==='file:',githubQuery=el<HTMLInputElement>('github-query');
+  el('github-local-access').hidden=!offline;
+  const updateLocalLink=()=>{
+    const target=new URL('http://127.0.0.1:4188/');
+    target.hash=new URLSearchParams({'github-query':take(githubQuery.value.trim(),200)}).toString();
+    el<HTMLAnchorElement>('github-local-link').href=target.href;
+  };
+  githubQuery.addEventListener('input',updateLocalLink);updateLocalLink();
+  function busy(active:boolean,materialsReady=false){
     el('materials').setAttribute('aria-busy',String(active));
-    for(const id of ['choose-folder','find-repository','github-login','analyze-project','local-review','analyze-text','load-history'])el<HTMLButtonElement>(id).disabled=active;
+    for(const id of ['choose-folder','find-repository','github-login','analyze-project','local-review','analyze-text','load-history'])el<HTMLButtonElement>(id).disabled=active&&!(materialsReady&&id==='local-review');
     el('cancel-import').hidden=!active;
-    for(const check of document.querySelectorAll<HTMLInputElement>('#materials input[type=checkbox]'))check.disabled=active;
+    for(const check of document.querySelectorAll<HTMLInputElement>('#materials input[type=checkbox]'))check.disabled=active&&!materialsReady;
   }
-  function cancel(){controller?.abort();controller=null;busy(false);el('import-status').textContent='';el('api-service-status').hidden=true;}
+  function cancel(){
+    controller?.abort();controller=null;
+    if(supplementalProject&&supplementalProject===project){
+      el('history-status').textContent='已停止补充，现有资料和选择已保留。';
+      if(!project.milestones?.length)el('milestone-note').textContent='尚未补充提交记录；可以使用现有项目资料。';
+    }
+    supplementalProject=null;busy(false);el('import-status').textContent='';el('api-service-status').hidden=true;
+  }
   function selected():Project{
     if(!project)throw new Error('请先选择一个项目。');
     const files=project.files.filter((_,i)=>el<HTMLInputElement>('material-'+i).checked);
     if(!files.length)throw new Error('至少保留一份材料，或返回手动填写。');
-    return {label:project.label,origin:project.origin,files,notes:project.notes,milestones:selectedMilestones(),...(project.private?{private:true}:{})};
+    return {label:project.label,origin:project.origin,files,notes:project.notes,milestones:selectedMilestones(),repository:project.repository,...(project.private?{private:true}:{})};
   }
   function selectedMilestones(){
     return (project?.milestones||[]).filter((_,i)=>el<HTMLInputElement>('milestone-'+i).checked).sort((a,b)=>(a.committedAt||a.date).localeCompare(b.committedAt||b.date));
@@ -27,11 +44,12 @@ export function setupImport(onConfirm:(identity:Identity)=>void):()=>void{
   async function enrich(commits:GitMilestone[],name:string,signal:AbortSignal){
     el('import-status').textContent='正在读取所选提交的实际改动…';
     const results=await Promise.allSettled(commits.filter(commit=>commit.changes===undefined).map(async commit=>{
-      const detail=location.protocol==='file:'?await readCommit(name,commit.sha,signal):(await githubRequest('/api/github/commit?name='+encodeURIComponent(name)+'&sha='+commit.sha,signal)).commit;
+      const detail=await readGithub('/api/github/commit?name='+encodeURIComponent(name)+'&sha='+commit.sha,signal,()=>readCommit(name,commit.sha,signal),'commit');
       signal.throwIfAborted();Object.assign(commit,detail);
     }));
     signal.throwIfAborted();
-    if(results.some(result=>result.status==='rejected'))el('import-error').textContent='部分改动详情没有读到；对应日记仅使用提交说明，你可以重试读取。';
+    const failed=results.find(result=>result.status==='rejected');
+    if(failed?.status==='rejected')el('import-error').textContent='部分改动详情没有读到；对应日记仅使用提交说明，你可以重试读取。'+(failed.reason instanceof Error?' '+failed.reason.message:'');
   }
   function previews(){
     const preview=el('milestone-preview');preview.replaceChildren(...selectedMilestones().map(commit=>commitEvidence(commit)));
@@ -51,14 +69,17 @@ export function setupImport(onConfirm:(identity:Identity)=>void):()=>void{
         if(count>5){check.checked=false;el('import-error').textContent='最多选五次更新，请先取消一条。';}
         el('milestone-summary').textContent=`回忆从这里开始 · 已选 ${Math.min(count,5)} 次更新`;
         previews();
-        if(check.checked&&commit.changes===undefined&&next.repository)void run(async signal=>{await enrich([commit],next.repository!,signal);previews();});
+        if(check.checked&&commit.changes===undefined&&next.repository)void run(async signal=>{supplementalProject=next;await enrich([commit],next.repository!,signal);if(project===next)previews();},true);
       });
     }
     previews();
   }
+  function renderNotes(next:Project){
+    el('materials-note').textContent=next.notes.join(' ')+(next.milestones?.length?' 所选 Git 提交和改动片段也会发送给 API；可展开下方回忆记录核对。':'');
+  }
   function render(next:Project){
     project=next;el('materials').hidden=false;el('materials-title').textContent=next.label+(next.private?' · 私有':'')+' · 项目材料';
-    el('materials-count').textContent=next.files.length+' 份文本';el('materials-note').textContent=next.notes.join(' ')+(next.milestones?.length?' 所选 Git 提交和改动片段也会发送给 API；可展开下方回忆记录核对。':'');
+    el('materials-count').textContent=next.files.length+' 份文本';renderNotes(next);
     renderMilestones(next);
     el<HTMLDetailsElement>('material-details').open=false;el('materials-summary').textContent=`查看与调整 ${next.files.length} 份材料`;
     const list=el('material-list');list.replaceChildren();
@@ -70,26 +91,39 @@ export function setupImport(onConfirm:(identity:Identity)=>void):()=>void{
     });
     el('materials').scrollIntoView({block:'nearest',behavior:'instant'});
   }
-  async function run(work:(signal:AbortSignal)=>Promise<void>){
-    cancel();const current=new AbortController();controller=current;busy(true);el('import-error').textContent='';
+  async function run(work:(signal:AbortSignal)=>Promise<void>,materialsReady=false){
+    cancel();const current=new AbortController();controller=current;busy(true,materialsReady);el('import-error').textContent='';
     el('import-status').textContent='正在整理项目材料…';
     try{await work(current.signal);}catch(error){if(!current.signal.aborted)el('import-error').textContent=error instanceof Error?error.message:'读取失败，请重试。';}
-    finally{if(controller===current){controller=null;busy(false);el('import-status').textContent='';el('api-service-status').hidden=true;}}
+    finally{if(controller===current){controller=null;supplementalProject=null;busy(false);el('import-status').textContent='';el('api-service-status').hidden=true;}}
   }
   async function githubRequest(path:string,signal?:AbortSignal,method='GET'){
-    const response=await fetch(path,{method,signal,headers:{'X-Project-Review':'1',...(method==='POST'?{'Content-Type':'application/json'}:{})},...(method==='POST'?{body:'{}'}:{})});
-    let data;try{data=await response.json();}catch{throw new Error('本地服务没有响应，请重新启动事务所。');}
-    if(!response.ok){if(response.status===401)void refreshGithubStatus();throw new Error(data.error||'GitHub 请求失败，请重试。');}
+    let response:Response;
+    try{response=await fetch(path,{method,signal:AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(30000)]),headers:{'X-Project-Review':'1',...(method==='POST'?{'Content-Type':'application/json'}:{})},...(method==='POST'?{body:'{}'}:{})});}
+    catch(error){if(signal?.aborted)throw error;throw Object.assign(new Error('本地服务无法连接；公开项目可以直接读取，私有项目请启动事务所后登录。'),{localUnavailable:true});}
+    let data;try{data=await response.json();}catch{throw Object.assign(new Error('本地服务没有响应；公开项目将直接读取。'),{localUnavailable:true});}
+    if(!response.ok){if(response.status===401)void refreshGithubStatus();throw Object.assign(new Error(data.error||'GitHub 请求失败，请重试。'),{localUnavailable:response.status===404&&data.error==='接口不存在。'});}
+    if(data.notice){el('github-account-state').textContent=data.notice;el<HTMLButtonElement>('github-login').hidden=false;}
     return data;
+  }
+  async function readGithub<T>(path:string,signal:AbortSignal,fallback:()=>Promise<T>,field:string):Promise<T>{
+    if(!publicFallback){
+      try{return (await githubRequest(path,signal))[field] as T;}
+      catch(error){if(signal.aborted||!(error as {localUnavailable?:boolean}).localUnavailable)throw error;publicFallback=true;}
+    }
+    el('github-account-state').textContent='公开项目可直接读取 · 私有项目需启动本地服务并登录';
+    return fallback();
   }
   async function refreshGithubStatus(){
     const state=el('github-account-state'),login=el<HTMLButtonElement>('github-login');
-    if(location.protocol==='file:'){state.textContent='离线版仅支持公开仓库';login.hidden=true;return;}
+    login.textContent='登录以读取私有项目';
+    if(offline){state.textContent='离线页仅查找公开项目 · 读取时需要联网';login.hidden=true;return;}
     try{
       const data=await githubRequest('/api/github/status');
-      state.textContent=!data.available?'需要 GitHub CLI':data.loggedIn?'GitHub 已连接':'尚未连接 GitHub';
+      publicFallback=false;
+      state.textContent=data.loggedIn?'GitHub 已连接 · 可读取有权限的私有项目':data.available?'公开项目无需登录 · 私有项目可选登录':'公开项目无需登录 · 私有项目需安装 GitHub CLI 并登录';
       login.hidden=!data.available||data.loggedIn;
-    }catch{state.textContent='本地服务未启动';login.hidden=true;}
+    }catch{publicFallback=true;state.textContent='公开项目可直接读取 · 私有项目需启动本地服务并登录';login.hidden=true;}
   }
   for(const mode of ['folder','github','manual'])el('source-'+mode).addEventListener('click',()=>{
     cancel();el('import-error').textContent='';
@@ -97,6 +131,14 @@ export function setupImport(onConfirm:(identity:Identity)=>void):()=>void{
     el('folder-source').hidden=mode!=='folder';el('github-source').hidden=mode!=='github';el('input-form').hidden=mode!=='manual';
     if(mode==='github')void refreshGithubStatus();
   });
+  function restoreGithubQuery(){
+    const transferredQuery=new URLSearchParams(location.hash.slice(1)).get('github-query');
+    if(!offline&&transferredQuery!==null){
+      githubQuery.value=take(transferredQuery,200);
+      el('source-github').click();
+    }
+  }
+  window.addEventListener('hashchange',restoreGithubQuery);restoreGithubQuery();
   el('cancel-import').addEventListener('click',()=>{cancel();el('import-status').textContent='已取消，之前的材料仍然保留。';});
   el('choose-folder').addEventListener('click',()=>{
     if(!supportsDirectoryPicker()){el<HTMLInputElement>('folder-files').click();return;}
@@ -109,42 +151,51 @@ export function setupImport(onConfirm:(identity:Identity)=>void):()=>void{
   });
   async function loadRepo(name:string,signal:AbortSignal){
     el('import-status').textContent='正在读取仓库…';
-    const next:Project=location.protocol==='file:'?await readRepository(name,signal):(await githubRequest('/api/github/repo?name='+encodeURIComponent(name),signal)).project;
+    const next=await readGithub('/api/github/repo?name='+encodeURIComponent(name),signal,()=>readRepository(name,signal),'project');
+    signal.throwIfAborted();next.repository=name;
+    render(next);supplementalProject=next;busy(true,true);
+    el<HTMLInputElement>('history-before').value='';el('history-status').textContent='正在补充最近的提交；现有资料已可手动整理。';
+    el('milestone-note').textContent='正在补充提交记录；可以先用现有资料出发。';
+    el('import-status').textContent='项目资料已就绪，正在补充提交记录…';
     try{
-      next.milestones=location.protocol==='file:'?await readCommitHistory(name,signal):(await githubRequest('/api/github/commits?name='+encodeURIComponent(name),signal)).commits;
-    }catch(error){if(signal.aborted)throw error;next.notes.push('提交记录未读取成功；项目资料仍可照常使用。');}
-    next.repository=name;
+      const commits=await readGithub('/api/github/commits?name='+encodeURIComponent(name),signal,()=>readCommitHistory(name,signal),'commits');
+      signal.throwIfAborted();if(project!==next)return;
+      next.milestones=commits;
+    }catch(error){if(signal.aborted)throw error;if(project!==next)return;next.notes.push('提交记录未读取成功；项目资料仍可照常使用。'+(error instanceof Error?' '+error.message:''));}
+    renderMilestones(next);renderNotes(next);
+    el('history-status').textContent='当前查看最近的提交。';
     await enrich(suggestedMilestones(next.milestones??[]),name,signal);
-    signal.throwIfAborted();el<HTMLInputElement>('history-before').value='';el('history-status').textContent='当前查看最近的提交。';render(next);
+    signal.throwIfAborted();if(project===next)previews();
   }
   el('load-history').addEventListener('click',()=>void run(async signal=>{
     if(!project?.repository)throw new Error('先选择一个 GitHub 仓库。');
-    const current=project,before=el<HTMLInputElement>('history-before').value;historyUntil(before);
-    const kept=selectedMilestones(),name=current.repository!;
-    const commits=location.protocol==='file:'?await readCommitHistory(name,signal,before):(await githubRequest('/api/github/commits?name='+encodeURIComponent(name)+'&before='+encodeURIComponent(before),signal)).commits as GitMilestone[];
+    const current=project,before=el<HTMLInputElement>('history-before').value;historyUntil(before);supplementalProject=current;
+    const name=current.repository!;
+    const commits=await readGithub('/api/github/commits?name='+encodeURIComponent(name)+'&before='+encodeURIComponent(before),signal,()=>readCommitHistory(name,signal,before),'commits');
     signal.throwIfAborted();if(current!==project)return;
     if(!commits.length){el('history-status').textContent='这段时间没有读到提交，原来的记录和选择已保留。';return;}
+    const kept=selectedMilestones();
     const seen=new Set(kept.map(commit=>commit.sha));current.milestones=[...kept,...commits.filter(commit=>!seen.has(commit.sha))];
     renderMilestones(current,seen);el('history-status').textContent=`已读取${before?'截至 '+before+'（UTC）':'最近'}的 ${commits.length} 条记录；保留原来选中的 ${kept.length} 条。`;
-  }));
+  },true));
   el('github-source').addEventListener('submit',event=>{
     event.preventDefault();void run(async signal=>{
       const value=el<HTMLInputElement>('github-query').value.trim().replace(/^github\.com\//i,'https://github.com/'),name=repoName(value);
       const results=el('repository-results');results.replaceChildren();
       if(name){await loadRepo(name,signal);return;}
-      const repos:{name:string;description:string;private?:boolean}[]=location.protocol==='file:'?await searchRepositories(value,signal):((await githubRequest('/api/github/search?q='+encodeURIComponent(value),signal)).repositories as {name:string;description:string;private:boolean}[]);signal.throwIfAborted();
+      const repos:{name:string;description:string;private?:boolean}[]=await readGithub('/api/github/search?q='+encodeURIComponent(value),signal,()=>searchRepositories(value,signal),'repositories');signal.throwIfAborted();
       if(!repos.length){results.textContent='没有找到匹配的仓库。';return;}
       for(const repo of repos){const button=document.createElement('button'),title=document.createElement('strong'),description=document.createElement('span');button.type='button';title.textContent=repo.name+(repo.private?' · 私有':'');description.textContent=repo.description;button.append(title,description);button.addEventListener('click',()=>void run(s=>loadRepo(repo.name,s)));results.append(button);}
     });
   });
-  el('github-login').addEventListener('click',()=>void run(async()=>{
+  el('github-login').addEventListener('click',()=>void run(async signal=>{
     el('github-account-state').textContent='正在打开 GitHub 登录…';
-    const data=await githubRequest('/api/github/login',undefined,'POST');
+    const data=await githubRequest('/api/github/login',signal,'POST');signal.throwIfAborted();
     el('github-account-state').textContent=data.loggedIn?'GitHub 已连接':'请在新窗口完成登录';
     if(data.loggedIn)await refreshGithubStatus();
   }));
   window.addEventListener('focus',()=>{if(!el('github-source').hidden)void refreshGithubStatus();});
-  el('local-review').addEventListener('click',()=>void run(async signal=>{const snapshot=selected();if(project?.repository)await enrich(snapshot.milestones??[],project.repository,signal);signal.throwIfAborted();onConfirm({...localIdentity(snapshot),milestones:snapshot.milestones});}));
+  el('local-review').addEventListener('click',()=>void run(async signal=>{const snapshot=selected();signal.throwIfAborted();onConfirm({...localIdentity(snapshot),milestones:snapshot.milestones});}));
   el('analyze-text').addEventListener('click',()=>{
     try{
       const text=cleanText(el<HTMLTextAreaElement>('description').value.trim());
