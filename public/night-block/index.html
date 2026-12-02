@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101b1b">
+  <title>末班街区 · 烂尾事务所</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./art.js"></script>
+  <script defer src="./play.js"></script>
+</head>
+<body>
+  <main class="terminal">
+    <header class="masthead">
+      <span class="rail-mark" aria-hidden="true"><i></i></span>
+      <div class="nameplate">
+        <span class="office-name">烂尾事务所</span>
+        <h1>末班街区</h1>
+      </div>
+      <div class="project-ticket">
+        <span class="field-label">同行项目</span>
+        <strong id="project">街区样例</strong>
+      </div>
+    </header>
+    <div class="playfield">
+      <section class="world" aria-label="街区地图">
+        <canvas id="street" width="640" height="380" tabindex="0" aria-label="末班街区，可以用方向键移动角色，也可以使用操作面板">需要支持 Canvas 的浏览器才能显示此街区。</canvas>
+        <div class="radio" aria-label="街区回音">
+          <span class="radio-icon" aria-hidden="true">▮▮▯</span>
+          <p id="status" role="status">街区已就绪。</p>
+        </div>
+      </section>
+      <aside class="console" aria-label="街区操作">
+        <div class="assignment">
+          <span class="field-label"><i class="signal" aria-hidden="true"></i>当前目标</span>
+          <p id="objective">走近街边的手摇机。</p>
+        </div>
+        <div class="commands">
+          <div class="movement" role="group" aria-label="移动">
+            <button type="button" data-move="left" title="向左上走" aria-label="向左上走">↖</button>
+            <button type="button" data-move="up" title="向右上走" aria-label="向右上走">↗</button>
+            <button type="button" data-move="down" title="向左下走" aria-label="向左下走">↙</button>
+            <button type="button" data-move="right" title="向右下走" aria-label="向右下走">↘</button>
+          </div>
+          <div class="tools">
+            <button class="action" id="interact" type="button">互动</button>
+            <div class="equipment">
+              <button id="lamp" type="button">放灯 / 收灯</button>
+              <span class="inventory" id="lamp-count" aria-label="灯数"></span>
+            </div>
+            <button class="undo" id="undo" type="button" title="撤销上一步">撤销</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+    <noscript>请启用 JavaScript 后进入街区。</noscript>
+  </main>
+  <dialog id="letter" class="waybill" aria-labelledby="letter-title">
+    <div class="paper-head"><span>烂尾事务所</span><span class="punches" aria-hidden="true"></span></div>
+    <h2 id="letter-title">项目留页</h2>
+    <blockquote id="excerpt"></blockquote>
+    <p id="source" class="source"></p>
+    <p id="letter-note"></p>
+    <div class="letter-actions">
+      <button type="button" id="close-letter">回到街区</button>
+      <button type="button" class="action" id="seal" hidden>签收</button>
+    </div>
+  </dialog>
+</body>
+</html>

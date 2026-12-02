@@ -626,9 +626,32 @@ function start(){
     void enableSound().then(()=>{if(state==='opening'&&openingJourney&&elapsed<OPENING_CUTS[1]&&canAnimate())sound.opening(0);});resumeClock();
   }
 }
+function confirmedProject(){
+  return confirmIdentity(draft,Object.fromEntries(fields.map(k=>[k,edits[k].value])) as Record<Field,string>,prop.value,palette.value,accessory.value,el<HTMLTextAreaElement>('project-regret').value,el<HTMLSelectElement>('farewell-intent').value);
+}
+type NightPacket = {name:string;excerpt:string;source:string};
+const nightPackets=new WeakMap<Window,NightPacket>();
+Object.assign(window,{takeNightBlockPacket(child:Window){
+  const packet=nightPackets.get(child);
+  nightPackets.delete(child);
+  return packet;
+}});
+const streetButton=el<HTMLButtonElement>('open-night-block');
+streetButton.hidden=location.protocol==='file:';
+streetButton.addEventListener('click',()=>{
+  try{
+    const project=confirmedProject();
+    const candidates=echoCandidates(project,0,newJourney());
+    const echo=candidates.find(candidate=>candidate.sourceKind==='file')??candidates[0];
+    const child=window.open('./night-block/index.html#from-office','_blank');
+    if(!child)throw new Error('浏览器拦住了街区窗口。请允许打开新窗口后再试。');
+    nightPackets.set(child,{name:project.facts.name.value,excerpt:echo.text,source:(project.demo?'内置样例 · ':'')+echo.source});
+    window.setTimeout(()=>nightPackets.delete(child),60000);
+  }catch(e){error('confirm-error',e);}
+});
 el('confirm-form').addEventListener('submit',event=>{
   event.preventDefault();if(state!=='confirm')return;
-  try{previewDestination();identity=confirmIdentity(draft,Object.fromEntries(fields.map(k=>[k,edits[k].value])) as Record<Field,string>,prop.value,palette.value,accessory.value,el<HTMLTextAreaElement>('project-regret').value,el<HTMLSelectElement>('farewell-intent').value);start();}
+  try{previewDestination();identity=confirmedProject();start();}
   catch(e){error('confirm-error',e);}
 });
 el('skip-opening').addEventListener('click',()=>{if(state!=='opening')return;stopClock();const journeyIntro=openingJourney;completeOpening();if(journeyIntro)stage.focus({preventScroll:true});else el('sample-weather').focus({preventScroll:true});});
