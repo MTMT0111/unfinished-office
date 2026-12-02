@@ -18,7 +18,7 @@
 
 现场接手请看 [协作者交接](COLLABORATOR-HANDOFF.md)，包含启动步骤、演示路径与留给 Kiro 的具体增量任务。需求和设计位于 [.kiro/specs/one-stop-farewell](.kiro/specs/one-stop-farewell/requirements.md)，实际工具使用记录见 [KIRO-LOG.md](KIRO-LOG.md)。
 
-[打开公网试玩版](https://mtmt0111.github.io/unfinished-office-play/)。这是面向玩家的静态版本，包含样例、浏览器支持的本地材料选择、手动整理和完整游戏。要用本机 GitHub 登录态读取私有仓库或调用 API，请运行下面的完整版本；当前源码的新功能请以本地运行结果为准。
+[打开比赛版试玩](https://mtmt0111.github.io/unfinished-office-play/)。首次游玩可以选「天气 App」，走完一站，保存自己的告别回忆册。也可以直接搜索公开 GitHub 项目，把自己的 README 带上路。读取私有仓库或使用模型分析时，请运行本机完整版。
 
 ## 游戏画面
 
@@ -71,7 +71,7 @@ API 分析默认使用 DeepSeek，也支持 OpenAI 兼容接口。API 分析是�
 
 ## 参与共创
 
-源码仓库为私有仓库。获邀后可克隆并创建分支：
+源码仓库已公开。克隆后可创建自己的开发分支：
 
 ```powershell
 git clone https://github.com/MTMT0111/unfinished-office.git

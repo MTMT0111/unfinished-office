@@ -8,10 +8,16 @@ const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById
 export function setupImport(onConfirm:(identity:Identity)=>void):()=>void{
   let project:Project|null=null,controller:AbortController|null=null,configured=false;
   let supplementalProject:Project|null=null;
-  let publicFallback=location.protocol==='file:';
+  const offline=location.protocol==='file:';
+  const staticEdition=offline||location.hostname.endsWith('.github.io');
+  let publicFallback=staticEdition;
   const key=el<HTMLInputElement>('api-key'),base=el<HTMLInputElement>('api-base'),model=el<HTMLInputElement>('api-model');
-  const offline=location.protocol==='file:',githubQuery=el<HTMLInputElement>('github-query');
-  el('github-local-access').hidden=!offline;
+  const githubQuery=el<HTMLInputElement>('github-query');
+  el('github-local-access').hidden=!staticEdition;
+  if(staticEdition){
+    for(const id of ['api-settings','analyze-project','analyze-text'])el(id).hidden=true;
+    el('local-review').className='primary';
+  }
   const updateLocalLink=()=>{
     const target=new URL('http://127.0.0.1:4188/');
     target.hash=new URLSearchParams({'github-query':take(githubQuery.value.trim(),200)}).toString();
@@ -117,7 +123,7 @@ export function setupImport(onConfirm:(identity:Identity)=>void):()=>void{
   async function refreshGithubStatus(){
     const state=el('github-account-state'),login=el<HTMLButtonElement>('github-login');
     login.textContent='登录以读取私有项目';
-    if(offline){state.textContent='离线页仅查找公开项目 · 读取时需要联网';login.hidden=true;return;}
+    if(staticEdition){state.textContent=offline?'离线页仅查找公开项目 · 读取时需要联网':'公开项目无需登录';login.hidden=true;return;}
     try{
       const data=await githubRequest('/api/github/status');
       publicFallback=false;
@@ -205,7 +211,7 @@ export function setupImport(onConfirm:(identity:Identity)=>void):()=>void{
   });
   el('analyze-project').addEventListener('click',()=>void run(async signal=>{
     const snapshot=selected();
-    if(location.protocol==='file:')throw new Error('API 分析需要本地服务：请双击同目录的“启动事务所.cmd”，然后在打开的页面选项目。当前离线页仍可手动整理。');
+    if(staticEdition)throw new Error('API 分析需要本机完整版。当前可继续手动整理。');
     if(!key.value.trim()&&!configured){el<HTMLDetailsElement>('api-settings').open=true;key.focus();throw new Error('先填写 DeepSeek API 密钥，再点“分析项目”。材料已保留。');}
     if(project?.repository)await enrich(snapshot.milestones??[],project.repository,signal);
     previews();
@@ -244,8 +250,7 @@ export function setupImport(onConfirm:(identity:Identity)=>void):()=>void{
   }));
   key.addEventListener('input',()=>{el('api-status').textContent=key.value.trim()?'密钥已填 · 仅本次会话':configured?'本机已配置密钥':'待填写密钥';});
   base.addEventListener('input',()=>{configured=false;el('api-status').textContent=key.value.trim()?'密钥已填 · 仅本次会话':'接口已修改，请填写对应密钥';});
-  if(location.protocol==='file:')el('api-help').textContent='当前是离线单文件版。使用 API 时，请双击同目录的“启动事务所.cmd”。文件夹读取和手动告别可直接使用。';
-  else{
+  if(!staticEdition){
     const originalBase=base.value,originalModel=model.value;
     void fetch('/api/config').then(r=>r.json()).then(data=>{
       if(data.app!=='unfinished-office')return;

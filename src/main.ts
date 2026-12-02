@@ -834,7 +834,9 @@ stage.addEventListener('pointerup',event=>{
   const bounds=stage.getBoundingClientRect(),p={x:Math.floor(((event.clientX-bounds.left)/bounds.width*WIDTH-OX)/CELL),y:Math.floor(((event.clientY-bounds.top)/bounds.height*HEIGHT-OY)/CELL)};
   const touched:Actor=same(p,board.you)?'you':same(p,board.ghost)?'ghost':board.active;
   if(same(p,board.you)||same(p,board.ghost)){
-    if(playMode==='together'){board={...board,active:touched};refreshGame();draw();}else switchCharacter();
+    if(playMode==='together'){board={...board,active:touched};refreshGame();draw();}
+    else if(touched!==board.active)switchCharacter();
+    else queued=queued.filter(item=>item.action!=='switch');
     if(touched==='ghost')greetCompanion();
     return;
   }

@@ -31,6 +31,8 @@ try{
   const ghost=JSON.parse(before).ghost,stage=await page.locator('#stage').boundingBox();
   await page.mouse.click(stage.x+(84+ghost.x*24+12)/384*stage.width,stage.y+(35+ghost.y*24+12)/240*stage.height);
   assert.equal(JSON.parse(await board()).active,'ghost','canvas tap still switches actors');
+  await page.mouse.click(stage.x+(84+ghost.x*24+12)/384*stage.width,stage.y+(35+ghost.y*24+12)/240*stage.height);
+  assert.equal(JSON.parse(await board()).active,'ghost','tapping the active actor keeps control');
   await page.locator('#skip').click();assert.equal(await state(),'waiting');
   const restingPortrait=await frame('companion-portrait');await page.locator('#greet-companion').click();
   await page.locator('#open-settings').click();await page.locator('#game-settings .primary').click();await page.waitForTimeout(1500);assert.equal(await frame('companion-portrait'),restingPortrait,'settings restore a resting portrait without an idle loop');
