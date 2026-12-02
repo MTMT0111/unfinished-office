@@ -2,70 +2,43 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101b1b">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0b171b">
   <title>末班街区 · 烂尾事务所</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
+  <script defer src="./world.js"></script>
+  <script defer src="./icons.js"></script>
+  <script defer src="./scenery.js"></script>
   <script defer src="./art.js"></script>
+  <script defer src="./hud.js"></script>
   <script defer src="./play.js"></script>
 </head>
 <body>
-  <main class="terminal">
-    <header class="masthead">
-      <span class="rail-mark" aria-hidden="true"><i></i></span>
-      <div class="nameplate">
-        <span class="office-name">烂尾事务所</span>
-        <h1>末班街区</h1>
-      </div>
-      <div class="project-ticket">
-        <span class="field-label">同行项目</span>
-        <strong id="project">街区样例</strong>
-      </div>
-    </header>
-    <div class="playfield">
-      <section class="world" aria-label="街区地图">
-        <canvas id="street" width="640" height="380" tabindex="0" aria-label="末班街区，可以用方向键移动角色，也可以使用操作面板">需要支持 Canvas 的浏览器才能显示此街区。</canvas>
-        <div class="radio" aria-label="街区回音">
-          <span class="radio-icon" aria-hidden="true">▮▮▯</span>
-          <p id="status" role="status">街区已就绪。</p>
-        </div>
-      </section>
-      <aside class="console" aria-label="街区操作">
-        <div class="assignment">
-          <span class="field-label"><i class="signal" aria-hidden="true"></i>当前目标</span>
-          <p id="objective">走近街边的手摇机。</p>
-        </div>
-        <div class="commands">
-          <div class="movement" role="group" aria-label="移动">
-            <button type="button" data-move="left" title="向左上走" aria-label="向左上走">↖</button>
-            <button type="button" data-move="up" title="向右上走" aria-label="向右上走">↗</button>
-            <button type="button" data-move="down" title="向左下走" aria-label="向左下走">↙</button>
-            <button type="button" data-move="right" title="向右下走" aria-label="向右下走">↘</button>
-          </div>
-          <div class="tools">
-            <button class="action" id="interact" type="button">互动</button>
-            <div class="equipment">
-              <button id="lamp" type="button">放灯 / 收灯</button>
-              <span class="inventory" id="lamp-count" aria-label="灯数"></span>
-            </div>
-            <button class="undo" id="undo" type="button" title="撤销上一步">撤销</button>
-          </div>
-        </div>
-      </aside>
-    </div>
-    <noscript>请启用 JavaScript 后进入街区。</noscript>
-  </main>
-  <dialog id="letter" class="waybill" aria-labelledby="letter-title">
-    <div class="paper-head"><span>烂尾事务所</span><span class="punches" aria-hidden="true"></span></div>
-    <h2 id="letter-title">项目留页</h2>
-    <blockquote id="excerpt"></blockquote>
-    <p id="source" class="source"></p>
-    <p id="letter-note"></p>
-    <div class="letter-actions">
-      <button type="button" id="close-letter">回到街区</button>
-      <button type="button" class="action" id="seal" hidden>签收</button>
-    </div>
-  </dialog>
-</body>
-</html>
+<main id="game" aria-label="末班街区">
+  <div id="view"><canvas id="street" width="640" height="380" tabindex="0" aria-label="街区地图"></canvas></div>
+  <div class="compass">
+    <button id="open-atlas" aria-label="打开世界地图" aria-haspopup="dialog"><span data-icon="map"></span><span id="mini-map" aria-hidden="true"></span></button>
+  </div>
+  <div id="satchel" role="group" aria-label="背包"></div>
+  <div class="pad" role="group" aria-label="移动">
+    <button data-move="left" data-icon="left" aria-label="向左上走"></button><button data-move="up" data-icon="up" aria-label="向右上走"></button>
+    <button data-move="down" data-icon="down" aria-label="向左下走"></button><button data-move="right" data-icon="right" aria-label="向右下走"></button>
+  </div>
+  <div class="actions">
+    <button id="undo" data-icon="undo" aria-label="撤销上一步"></button>
+    <button id="lamp" data-icon="lamp" aria-label="放灯或收灯"></button>
+    <button id="interact" data-icon="inspect" aria-label="与附近物件互动"></button>
+  </div>
+  <div id="effect" aria-hidden="true"><span></span></div>
+  <span id="status" class="sr" role="status"></span>
+</main>
+<dialog id="atlas" aria-label="世界地图">
+  <div class="atlas-rim">
+    <span data-icon="map" class="atlas-symbol" aria-hidden="true"></span>
+    <button id="close-atlas" data-icon="close" aria-label="关闭地图" autofocus></button>
+  </div>
+  <div id="sectors" role="img" aria-label="区域与路线"></div>
+  <div class="atlas-foot"><span id="reset-question" hidden data-icon="reset"></span><button id="reset" data-icon="reset" aria-label="重新开始"></button></div>
+</dialog>
+</body></html>
