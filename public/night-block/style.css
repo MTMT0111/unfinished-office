@@ -2,17 +2,20 @@
 *{box-sizing:border-box}
 body{margin:0;background:#091417;color:var(--ice);overflow:hidden}
 #game{width:100%;height:100vh;height:100dvh;position:relative;overflow:hidden;isolation:isolate}
-#view{position:absolute;inset:0;overflow:hidden;background:#0c1c20}
+#view{position:absolute;inset:0;overflow:hidden;background:repeating-linear-gradient(0deg,transparent 0 7px,#74979a06 7px 8px),radial-gradient(ellipse at 50% 30%,#223a40,#09171b 76%)}
 #street{position:absolute;display:block;width:100%;height:auto;aspect-ratio:640/380;image-rendering:pixelated;touch-action:manipulation;outline:none}
-button{display:grid;place-items:center;width:48px;height:48px;border:1px solid var(--edge);border-bottom:3px solid #080f12;background:var(--glass);color:var(--ice);border-radius:5px;cursor:pointer;touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent;padding:0}
+button{display:grid;place-items:center;width:48px;height:48px;border:1px solid var(--edge);border-bottom:3px solid #080f12;background:linear-gradient(150deg,#263a3eef,#101f25f5);box-shadow:inset 0 1px #c7e3d711,0 2px 0 #07111480;color:var(--ice);border-radius:3px;cursor:pointer;touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent;padding:0}
 button:hover,button:focus-visible{color:#fff0c8;border-color:#ead49f}button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 button:active,button.pressed{background:#354648;transform:translateY(1px)}button:disabled{opacity:.38;cursor:default}
 button svg,[data-icon] svg,#satchel svg,#effect svg,.sector svg{width:24px;height:24px;display:block;stroke-width:1.8}
 .compass,.pad,.actions,#satchel{position:absolute;z-index:2}
 .compass{top:max(var(--margin),env(safe-area-inset-top));left:max(var(--margin),env(safe-area-inset-left))}
-#open-atlas{width:84px;grid-auto-flow:column;gap:8px;padding:0 9px;height:44px}
-#mini-map{display:grid;grid-template-columns:repeat(5,3px);gap:2px}
+#open-atlas{width:auto;grid-auto-flow:column;gap:10px;padding:0 10px;height:44px}
+#bearing{border-right:1px solid #95b6a738;padding-right:9px}
+#open-atlas.navigating{border-color:#b49158;color:var(--gold)}
+#mini-map{display:grid;grid-template-columns:repeat(var(--cols),3px);gap:2px}
 #mini-map i{width:3px;height:3px;background:#4b5e5a}#mini-map .known{background:#96b9a0}#mini-map .here{background:#ffd395;outline:1px solid #ffd395}
+#mini-map .pinned{background:#ffbf7a;outline:1px solid #bb8c50}#mini-map .route{background:#b7986e}
 #satchel{top:max(var(--margin),env(safe-area-inset-top));right:max(var(--margin),env(safe-area-inset-right));display:flex;align-items:center;gap:2px;padding:4px;background:var(--glass);border:1px solid var(--edge);border-radius:4px}
 #satchel span{width:31px;height:31px;display:grid;place-items:center;color:#6a8382}#satchel .owned{color:var(--gold);box-shadow:inset 0 -2px #bc9562}#satchel svg{width:18px;height:18px}
 .pad,.actions{bottom:max(var(--margin),env(safe-area-inset-bottom));display:grid;gap:4px}
@@ -25,14 +28,23 @@ button svg,[data-icon] svg,#satchel svg,#effect svg,.sector svg{width:24px;heigh
 #effect.on{animation:feedback 1.1s both}@keyframes feedback{0%{opacity:0;translate:0 8px}15%,77%{opacity:1;translate:0 0}100%{opacity:0;translate:0 -6px}}
 .sr{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
 [hidden]{display:none!important}
-#atlas{width:min(540px,91vw,105dvh);max-height:92dvh;border:1px solid #719793;background:#102127;color:#c3dace;padding:14px;overflow:auto;box-shadow:0 8px 0 #060e12}
+#atlas{width:min(560px,94vw,107dvh);max-height:92dvh;border:1px solid #81918a;background:repeating-linear-gradient(0deg,transparent 0 11px,#b3cebe05 11px 12px),#15272c;color:#c3dace;padding:14px;overflow:auto;box-shadow:inset 0 0 0 3px #0d1b1d,0 8px 0 #060e12}
 #atlas::backdrop{background:#041116cf}
 .atlas-rim,.atlas-foot{display:flex;justify-content:space-between;align-items:center}.atlas-symbol{margin-left:8px;color:var(--gold)}
 .atlas-foot{justify-content:flex-end;margin-top:8px;gap:12px}.atlas-foot button,.atlas-rim button{width:42px;height:42px}
-#sectors{display:grid;position:relative;isolation:isolate;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(4,1fr);aspect-ratio:5/3.25;margin:7px;align-items:center;justify-items:center}
+#sectors{display:grid;position:relative;isolation:isolate;grid-template-columns:repeat(var(--cols),1fr);grid-template-rows:repeat(var(--rows),1fr);aspect-ratio:1.48;margin:7px;align-items:center;justify-items:center}
 #sectors .links{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
-.sector{width:54%;height:62%;display:grid;place-items:center;border:1px solid #436059;background:#192b30;border-radius:2px;color:#58716e}.sector svg{width:55%;height:60%}
+.sector{position:relative;width:68%;height:70%;min-height:25px;display:grid;place-items:center;border:1px solid #45605f;background:#18282d;border-radius:2px;color:#69817d}.sector svg{width:55%;height:65%;max-height:24px}
 .sector.visited{border-color:var(--tone);color:var(--tone);background:#203434}.sector.here{outline:2px solid #ffd99b;outline-offset:3px;color:#ffdb9e;background:#3e382e}
 #reset.armed{color:#1b2324;background:#ebba78}
+#survey{width:28%;height:6px;border:1px solid #59736f;background:#0d1d22}
+#survey i{display:block;height:100%;width:var(--explored);background:#e3bb7f}
+.atlas-foot{justify-content:flex-start}.atlas-foot #reset{margin-left:auto}
+.atlas-foot #reset-question{margin-left:auto}.atlas-foot #reset-question:not([hidden])+#reset{margin-left:0}
+.atlas-foot button[aria-pressed=true],.atlas-foot #unpin:enabled{color:#ffd59a}
+#sectors .on-route{stroke:#ebbd7c;stroke-width:.09}
+.sector.pinned{border:2px dashed #eebc79}
+.sector.tuned::after{content:"";position:absolute;top:3px;right:3px;width:5px;height:5px;background:#8de4d6;box-shadow:0 0 5px #77cdb8}
+.sector:hover{color:#f2c98e;background:#304246}
 @media(max-height:470px) and (orientation:landscape){.pad button,.actions button{width:42px;height:42px}#interact{width:51px;height:51px}#atlas{width:min(440px,110dvh);padding:6px}#sectors{margin:2px;aspect-ratio:2.1}}
 @media(prefers-reduced-motion:reduce){#effect.on{animation:none;opacity:1}}

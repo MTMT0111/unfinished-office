@@ -1,15 +1,17 @@
 (() => {
   'use strict';
 
-  // Each row reads west to east. Each screen has the same projection as the docks.
+  // Each row reads west to east. The original twenty IDs are stable so old journeys resume in place.
   const atlas = [
-    [1, 2, 3, 4, 5],
-    [6, 7, 0, 8, 9],
-    [10, 11, 12, 13, 14],
-    [15, 16, 17, 18, 19],
+    [1, 2, 3, 4, 5, 20],
+    [6, 7, 0, 8, 9, 21],
+    [10, 11, 12, 13, 14, 22],
+    [15, 16, 17, 18, 19, 23],
+    [24, 25, 26, 27, 28, 29],
   ];
   const glyphs = {
     C:'crate', T:'tree', V:'vent', R:'rubble', v:'vine', G:'gate',
+    B:'bollard', g:'grass', U:'parasol', K:'kiosk',
     h:'hammer', s:'shears', f:'fuse', '*':'relic',
   };
   const plans = [
@@ -85,12 +87,12 @@
       '.C..R..*C',
       '.C..CC..C',
     ]],
-    ['打铁小巷','factory',[
+    ['熄钟铸庭','factory',[
       'V..C....V',
-      'V..C..VV.',
-      '......V..',
-      '.VV.C.V..',
-      '....R.V..',
+      'V......V.',
+      '.........',
+      '.V.......',
+      '....R....',
       'C..VC.*..',
       'C...V...V',
     ]],
@@ -193,25 +195,135 @@
       '.T..*..T.',
       'TT..T..TT',
     ]],
+    ['遗灰测潮台','coast',[
+      'B....gg...B..',
+      '.g...g...B..g',
+      '..BB....Bg..g',
+      '.....g.......',
+      'g....g.....BB',
+      'BB......gg...',
+      '....B.g..v.*g',
+      '.B..B...ggggg',
+      'gg.....BB...g',
+    ]],
+    ['盲灯塔堤岸','coast',[
+      'gg...B......g',
+      '...g.B..B.gg.',
+      'g..g....B.*g.',
+      '.....Bg......',
+      '.gg..B....g..',
+      '......gBB.g.g',
+      '.B..g.R...g.g',
+      '.B..g..BB....',
+      'g.....gg..BB.',
+    ]],
+    ['葬帆泊地','coast',[
+      'B..B...BB....',
+      'B..B.B....B..',
+      '.....B..g.B.g',
+      '.......Bg....',
+      'B.BB...B..BB.',
+      '.....g.....*.',
+      '.Bg..g.BB..B.',
+      '.B...v....g..',
+      '...gg....gg..',
+    ]],
+    ['白骨盐滩','coast',[
+      'g..gg....g..B',
+      '....B.gg...g.',
+      '.g....g.B.g..',
+      '....g........',
+      '.g..g..B.g..g',
+      '.gg..........',
+      '.....Bg.*.Bg.',
+      '.g.g..g...gg.',
+      '.g.B.....g..g',
+    ]],
+    ['雾门检票亭','fair',[
+      'K....U...K..K',
+      'K..K...K.K..K',
+      '...K.U...K..*',
+      '.....U.......',
+      'K.K....KKK.U.',
+      'K....K....U..',
+      '....KK.U.....',
+      '.U...R...K..K',
+      '.....K....U.K',
+    ]],
+    ['覆布暗房','fair',[
+      'U..U..K...U..',
+      '.U....K.U..U.',
+      '....U.K....K.',
+      '......U......',
+      '.K.U.....K.U.',
+      '.K....U..K...',
+      '...K....U..*.',
+      'U....U....U.K',
+      '...K....K...K',
+    ]],
+    ['朽马广场','fair',[
+      'K..U....KK..U',
+      '.U...K.....U.',
+      '....U....U...',
+      '......K......',
+      '.U..U...U..U.',
+      '......K...K..',
+      'U.K.G...U.*.K',
+      '....K.K....U.',
+      '.U......KK...',
+    ]],
+    ['残幕露天影院','fair',[
+      'K..K.....K..K',
+      '.....U.K....K',
+      'K....K.....U.',
+      '.............',
+      '.KK.KK..KK.K.',
+      '.............',
+      '.KK.KK..KK.K.',
+      '...U...v...*.',
+      'K.....K...U..',
+    ]],
+    ['熄灯鱼廊','fair',[
+      'K..U..U..U..K',
+      '.U..U..U..U..',
+      '...K....K..*.',
+      '.............',
+      'U..K.U..K.U..',
+      '.U....U....K.',
+      '....K....K...',
+      '.K....U....U.',
+      '...U....U...K',
+    ]],
+    ['断轮朝圣地','fair',[
+      'K....U..K..U.',
+      '..U.....K....',
+      'K...U.......K',
+      '......K......',
+      '..K.......U..',
+      'U....U.K....K',
+      '..U.....U....',
+      '.K..U.....*.U',
+      '...K...K....K',
+    ]],
   ];
 
-  const portals = {up:{x:2,y:0},down:{x:2,y:6},left:{x:0,y:3},right:{x:8,y:3}};
   const directions = {up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
   const opposite = {up:'down',down:'up',left:'right',right:'left'};
   const toolsFor = {rubble:'hammer',vine:'shears',gate:'fuse'};
-  const permanent = new Set(['crate','tree','vent']);
+  const permanent = new Set(['crate','tree','vent','bollard','grass','parasol','kiosk']);
   const districts = [];
   const cells = [];
   for (const [row, band] of atlas.entries()) {
     for (const [col, id] of band.entries()) {
       const [name,biome,rows] = plans[id];
+      const width = rows[0].length, height = rows.length;
       const objects = [], lookup = new Map();
       for (const [y,line] of rows.entries()) {
         for (const [x,glyph] of [...line].entries()) {
           if (glyph === '.') continue;
           const object = {x,y,kind:glyphs[glyph]};
           objects.push(object);
-          lookup.set(y*9+x,object);
+          lookup.set(y*width+x,object);
         }
       }
       const exits = {};
@@ -219,30 +331,71 @@
         const other = atlas[row+dy]?.[col+dx];
         if (other !== undefined) exits[dir] = other;
       }
-      districts[id] = {id,col,row,name,biome,variant:id,objects,exits};
+      districts[id] = {id,col,row,name,biome,width,height,variant:id,objects,exits};
       cells[id] = lookup;
     }
   }
 
+  function inside(id,p) {
+    const district=districts[id];
+    return !!district && !!p && Number.isInteger(p.x) && Number.isInteger(p.y) &&
+      p.x>=0 && p.x<district.width && p.y>=0 && p.y<district.height;
+  }
   function objectAt(id,p) {
-    if (!Number.isInteger(p.x)||!Number.isInteger(p.y)||p.x<0||p.x>=9||p.y<0||p.y>=7) return null;
-    return cells[id]?.get(p.y*9+p.x) ?? null;
+    return inside(id,p) ? cells[id].get(p.y*districts[id].width+p.x) ?? null : null;
+  }
+  function portalFor(id,dir) {
+    const d=districts[id];
+    if (!d) return null;
+    switch(dir) {
+      case 'up': return {x:2,y:0};
+      case 'down': return {x:2,y:d.height-1};
+      case 'left': return {x:0,y:3};
+      case 'right': return {x:d.width-1,y:3};
+      default: return null;
+    }
   }
   function exitAt(id,player,dir) {
-    const p = portals[dir];
-    return p && p.x===player.x && p.y===player.y ? districts[id]?.exits[dir] ?? null : null;
+    const p = portalFor(id,dir);
+    return p && p.x===player.x && p.y===player.y ? districts[id].exits[dir] ?? null : null;
   }
-  function entryFor(dir) {
-    return {...portals[opposite[dir]]};
+  function entryFor(dir,destinationId=0) {
+    return portalFor(destinationId,opposite[dir]);
   }
   function canWalk(state,p) {
-    if (!districts[state.district]||!Number.isInteger(p.x)||!Number.isInteger(p.y)||
-      p.x<0||p.x>=9||p.y<0||p.y>=7) return false;
+    if (!inside(state.district,p)) return false;
     if (state.district===0 && p.x===4 && p.y!==(state.bridge==='north'?1:5) && p.y!==state.lightRow) return false;
     const object = objectAt(state.district,p);
     if (!object) return true;
     if (permanent.has(object.kind)) return false;
     return !toolsFor[object.kind] || state.cleared.includes(state.district+':'+p.x+','+p.y);
   }
-  window.NightWorld = Object.freeze({districts,start:0,canWalk,exitAt,entryFor,objectAt,toolsFor});
+  // All these anchors occupy ordinary ground so old saves and reversible obstacles stay valid.
+  const fires = [
+    {district:0,x:1,y:4,name:'沉钟渡火'},
+    {district:3,x:3,y:1,name:'天线余火'},
+    {district:12,x:2,y:5,name:'枕木余火'},
+    {district:13,x:1,y:1,name:'拱桥余火'},
+    {district:20,x:3,y:4,name:'潮尺余火'},
+    {district:24,x:4,y:4,name:'雾门余火'},
+    {district:29,x:6,y:1,name:'断轮余火'},
+  ];
+  const foes = [
+    {id:'quay-hollow',district:0,x:1,y:2,name:'失灯摆渡人'},
+    {id:'type-keeper',district:2,x:7,y:1,name:'沉铅抄录者'},
+    {id:'hull-keeper',district:6,x:7,y:3,name:'朽舷卫兵'},
+    {id:'bell-warden',district:8,x:5,y:2,name:'灰炉守钟人',boss:true},
+    {id:'yard-hollow',district:10,x:2,y:1,name:'断索工役'},
+    {id:'vault-keeper',district:11,x:5,y:3,name:'无字典守'},
+    {id:'glass-hollow',district:14,x:5,y:2,name:'玻璃巡卫'},
+    {id:'rail-keeper',district:17,x:5,y:3,name:'铁轨守夜人'},
+    {id:'gauge-hollow',district:20,x:10,y:3,name:'锈潮哨兵'},
+    {id:'sail-keeper',district:22,x:9,y:5,name:'葬帆水手'},
+    {id:'salt-hollow',district:23,x:9,y:7,name:'盐蚀行徒'},
+    {id:'darkroom-keeper',district:25,x:4,y:7,name:'失影巡礼者'},
+    {id:'carousel-hollow',district:26,x:6,y:6,name:'朽木骑手'},
+    {id:'screen-keeper',district:27,x:9,y:7,name:'残幕看守'},
+    {id:'wheel-hollow',district:29,x:9,y:7,name:'断轮守卫'},
+  ];
+  window.NightWorld = Object.freeze({districts,fires,foes,start:0,inside,canWalk,portalFor,exitAt,entryFor,objectAt,toolsFor});
 })();

@@ -3,22 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#0b171b">
-  <title>末班街区 · 烂尾事务所</title>
+  <meta name="theme-color" content="#111218">
+  <title>末班街区 · 灰烬之夜</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./signal.css">
+  <link rel="stylesheet" href="./fishing.css">
+  <link rel="stylesheet" href="./ashen.css">
   <script defer src="./world.js"></script>
   <script defer src="./icons.js"></script>
+  <script defer src="./signal.js"></script>
+  <script defer src="./fishing.js"></script>
   <script defer src="./scenery.js"></script>
+  <script defer src="./souls-art.js"></script>
   <script defer src="./art.js"></script>
+  <script defer src="./audio.js"></script>
   <script defer src="./hud.js"></script>
+  <script defer src="./souls.js"></script>
   <script defer src="./play.js"></script>
 </head>
 <body>
 <main id="game" aria-label="末班街区">
   <div id="view"><canvas id="street" width="640" height="380" tabindex="0" aria-label="街区地图"></canvas></div>
+  <div id="vitals" role="group" aria-label="守灯者状态">
+    <span class="ember-seal" data-icon="ember" aria-hidden="true"></span>
+    <div class="vital-tracks">
+      <div id="life-track" class="vital life" role="meter" aria-label="生命"><i></i></div>
+      <div id="breath-track" class="vital breath" role="meter" aria-label="体力"><i></i></div>
+      <span class="ember-purse" title="携带的余烬"><i aria-hidden="true"></i><output id="ember-count" aria-label="携带的余烬" aria-live="off">0</output></span>
+      <button id="upgrade" hidden title="篝火添薪 · R" aria-label="在篝火消耗余烬，提升生命上限"><span data-icon="bonfire"></span><b aria-hidden="true">↑</b><span id="upgrade-cost"></span></button>
+    </div>
+  </div>
   <div class="compass">
-    <button id="open-atlas" aria-label="打开世界地图" aria-haspopup="dialog"><span data-icon="map"></span><span id="mini-map" aria-hidden="true"></span></button>
+    <button id="open-atlas" aria-label="打开世界地图" aria-haspopup="dialog" title="世界地图 · M"><span data-icon="map" id="bearing"></span><span id="mini-map" aria-hidden="true"></span></button>
   </div>
   <div id="satchel" role="group" aria-label="背包"></div>
   <div class="pad" role="group" aria-label="移动">
@@ -28,17 +45,27 @@
   <div class="actions">
     <button id="undo" data-icon="undo" aria-label="撤销上一步"></button>
     <button id="lamp" data-icon="lamp" aria-label="放灯或收灯"></button>
-    <button id="interact" data-icon="inspect" aria-label="与附近物件互动"></button>
+    <button id="interact" data-icon="inspect" data-key="E" aria-label="与附近物件互动"></button>
+    <button id="dodge" data-icon="dodge" data-key="␣" aria-label="翻滚" title="翻滚 · 空格"></button>
+    <button id="attack" data-icon="attack" data-key="J" aria-label="攻击" title="攻击 · J"></button>
   </div>
+  <div id="boss-panel" hidden><span id="boss-name"></span><div id="boss-track" class="vital life" role="meter" aria-label="首领生命"><i></i></div></div>
+  <div id="combat-cue" aria-hidden="true"><span></span></div>
   <div id="effect" aria-hidden="true"><span></span></div>
   <span id="status" class="sr" role="status"></span>
 </main>
 <dialog id="atlas" aria-label="世界地图">
   <div class="atlas-rim">
     <span data-icon="map" class="atlas-symbol" aria-hidden="true"></span>
+    <div id="survey" role="meter" aria-label="已探索街区"><i></i></div>
     <button id="close-atlas" data-icon="close" aria-label="关闭地图" autofocus></button>
   </div>
-  <div id="sectors" role="img" aria-label="区域与路线"></div>
-  <div class="atlas-foot"><span id="reset-question" hidden data-icon="reset"></span><button id="reset" data-icon="reset" aria-label="重新开始"></button></div>
+  <div id="sectors" role="group" aria-label="选择目的地"></div>
+  <div class="atlas-foot">
+    <button id="sound" data-icon="mute" aria-label="开启街区声音" aria-pressed="false" title="街区声音"></button>
+    <button id="overview" data-icon="overview" aria-label="全景视角" aria-pressed="false" title="全景视角"></button>
+    <button id="unpin" data-icon="location" aria-label="取消路线" title="取消路线" disabled></button>
+    <span id="reset-question" hidden data-icon="reset"></span><button id="reset" data-icon="reset" aria-label="重新开始" title="重新开始"></button>
+  </div>
 </dialog>
 </body></html>

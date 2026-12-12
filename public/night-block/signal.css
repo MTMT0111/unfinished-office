@@ -1,0 +1,43 @@
+#signal-console{
+  --station-tone:#ecc188;
+  width:min(360px,94vw);max-height:94dvh;overflow:auto;padding:14px 17px 16px;
+  border:3px solid #718176;border-top-color:#aab09b;color:#dce2cb;background:#394a46;
+  box-shadow:inset 0 0 0 2px #4b5c53,0 5px 0 #172a2c,0 14px 40px #081113b0;
+  font-family:ui-monospace,monospace;
+}
+#signal-console::backdrop{background:#071a20c2}
+.signal-lid{display:flex;align-items:center;gap:10px;margin-bottom:9px}
+.signal-badge{color:var(--station-tone);display:grid;place-items:center}
+.signal-frequency{color:#dacea1;font-size:15px;letter-spacing:.15em;font-weight:bold}
+#signal-console .signal-close{margin-left:auto;width:38px;height:36px;background:#2e3e39;color:#ccd5bb}
+.signal-scope{width:100%;border:4px solid #253632;border-bottom-color:#6e7968;box-shadow:0 1px #bdc1a7}
+.signal-scope canvas{width:100%;display:block;image-rendering:pixelated}
+.signal-dials{display:grid;grid-template-columns:repeat(3,1fr);padding:10px 0 12px;border-bottom:2px solid #293a36}
+#signal-console .signal-dials button{
+  width:100%;height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+  background:transparent;border:0;color:#aaa997;border-radius:2px;opacity:1;
+}
+.signal-crown{
+  display:block;position:relative;width:34px;height:34px;border:3px solid #172d2e;background:#52615a;
+  border-radius:50%;box-shadow:inset 2px 2px #85917d,inset -3px -3px #35443f,0 2px #1a2727;
+}
+.signal-crown i{position:absolute;inset:0;transform:rotate(var(--angle))}
+.signal-crown i::after{
+  content:"";position:absolute;top:2px;left:calc(50% - 2px);width:4px;height:9px;
+  background:#e8c08a;border-bottom:1px solid #d5ab73;
+}
+.signal-value{font:11px/1 ui-monospace,monospace;letter-spacing:.15em}
+#signal-console [data-aligned="true"] .signal-value{color:#b4f2bf}
+#signal-console [data-aligned="true"] i::after{background:#b5e9bc}
+.signal-route{
+  display:flex;position:relative;justify-content:space-between;gap:4px;padding:12px 0 0;border-top:1px solid #6a796a;
+}
+.signal-route::before{content:"";position:absolute;height:2px;background:#758379;top:32px;left:8%;right:8%}
+#signal-console .signal-route button{
+  position:relative;width:42px;height:41px;min-width:0;color:#788882;background:#34433f;border:1px solid #708176;
+  border-bottom:3px solid #253631;border-radius:2px;opacity:1;
+}
+#signal-console .signal-route [data-ready="true"]{border-color:var(--stop-tone);color:var(--stop-tone);background:#233b39}
+#signal-console .signal-route [data-here="true"]{outline:2px solid var(--station-tone);outline-offset:2px}
+#signal-console .signal-route svg{width:19px;height:19px}
+@media(max-height:360px){#signal-console{padding:5px 10px}.signal-lid{margin-bottom:4px}.signal-dials{padding:4px 0}.signal-route{padding-top:5px}}

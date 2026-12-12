@@ -1,0 +1,99 @@
+/* Wrought iron, worn brass and the two colours the player needs to read in combat. */
+:root {
+  --ice:#d4cbb7;
+  --gold:#e9b77e;
+  --edge:#99836680;
+  --glass:#171719f0;
+}
+body {background:#111218}
+#view {
+  background:repeating-linear-gradient(0deg,transparent 0 5px,#b49e7d05 5px 6px),
+    radial-gradient(ellipse at 50% 34%,#332c33,#121318 76%);
+}
+button,#atlas button,#satchel {
+  border-radius:2px;
+  border-color:#796b59 #4a4742 #111116 #726350;
+  color:#d2cabb;
+  background:linear-gradient(140deg,#302d2cfa,#1b1b1efa 58%,#14151af7);
+}
+button:hover,button:focus-visible {border-color:#d4af78;color:#ffe1ae}
+.compass {left:auto;right:max(var(--margin),env(safe-area-inset-right))}
+#open-atlas {height:38px;min-width:82px}
+#satchel {top:calc(max(var(--margin),env(safe-area-inset-top)) + 42px);gap:0;padding:2px}
+#satchel span {width:24px;height:24px;color:#85827a}
+#satchel .owned {color:var(--gold)}
+#vitals {
+  position:absolute;z-index:2;display:flex;align-items:flex-start;gap:8px;
+  top:max(var(--margin),env(safe-area-inset-top));left:max(var(--margin),env(safe-area-inset-left));
+  pointer-events:none;
+}
+.ember-seal {
+  width:42px;height:48px;display:grid;place-items:center;flex:none;color:#f4be80;
+  clip-path:polygon(50% 0%,100% 14%,94% 69%,78% 86%,50% 100%,22% 86%,6% 69%,0 14%);
+  background:linear-gradient(120deg,#d6ab76,#635141 35%,#e6c698 57%,#483c32);
+  position:relative;isolation:isolate;
+}
+.ember-seal::before {content:"";position:absolute;inset:2px;clip-path:inherit;background:linear-gradient(130deg,#494038,#221d23 55%,#533427);z-index:-1}
+.ember-seal svg {width:23px;height:26px;fill:#a45335;filter:drop-shadow(0 0 3px #d2854277)}
+.vital-tracks {width:clamp(88px,13vw,194px);padding-top:5px}
+.vital {padding:1px;border:1px solid #9d8670;background:#20171c;box-shadow:0 2px 2px #09090c99;transform:skewX(-12deg)}
+.vital i {display:block;height:100%;width:100%;transform:scaleX(var(--remaining,1));transform-origin:left;transition:transform .12s}
+.vital.life {height:11px}.vital.life i {background:linear-gradient(#d88872 0 16%,#a84740 17% 70%,#7d3036 71%)}
+.vital.breath {width:77%;height:7px;margin-top:3px;border-color:#807c66;background:#171d1a}
+.vital.breath i {background:linear-gradient(#b2c295 0 18%,#78916c 19% 72%,#52684f 73%)}
+.ember-purse {display:inline-flex;align-items:center;gap:6px;margin-top:3px;font:12px ui-monospace,monospace;color:#f2cc94;text-shadow:1px 1px 1px #0b0b10}
+.ember-purse i {width:6px;height:8px;transform:rotate(20deg);background:#d09962;clip-path:polygon(40% 0,100% 50%,60% 100%,0 65%)}
+#vitals.wounded .ember-seal {color:#ffd7cf;background:#e58778}
+#upgrade {pointer-events:auto;display:inline-flex;align-items:center;vertical-align:middle;gap:4px;margin:4px 0 0 6px;padding:3px 6px;width:auto;height:30px;font:12px ui-monospace,monospace;color:var(--gold)}
+#upgrade b {font-size:12px}#upgrade svg {width:16px;height:16px}
+#upgrade:disabled {opacity:.7}
+#vitals.extinguished .ember-seal {filter:grayscale(1)}
+#combat-cue {position:absolute;inset:0;pointer-events:none;display:grid;place-items:center;z-index:3;opacity:0}
+#combat-cue span {display:none;border:1px solid currentColor;transform:rotate(45deg);width:48px;height:48px;place-items:center;background:#18151bd9}
+#combat-cue span svg {transform:rotate(-45deg);width:29px;height:29px}
+#combat-cue.hurt {background:radial-gradient(ellipse at center,transparent 50%,#762a31a8);animation:combat-hurt .32s ease-out}
+#combat-cue.death,#combat-cue.victory,#combat-cue.recover {animation:combat-sign 1.5s both}
+#combat-cue.death {background:radial-gradient(ellipse at center,#321e2850,#27151ccc);color:#cc8f87}
+#combat-cue.victory,#combat-cue.recover {color:#f2cf96;background:radial-gradient(ellipse at center,#b6824c26,transparent 68%)}
+#combat-cue.death span,#combat-cue.victory span,#combat-cue.recover span {display:grid}
+@keyframes combat-hurt {from{opacity:.85}to{opacity:0}}
+@keyframes combat-sign {0%{opacity:0}15%,65%{opacity:1}100%{opacity:0}}
+#boss-panel {
+  position:absolute;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  width:min(34vw,420px);z-index:2;text-align:center;pointer-events:none;
+}
+#boss-name {font:600 14px/1.8 Georgia,"Songti SC",serif;color:#f6deba;letter-spacing:.17em;text-shadow:0 1px 3px #05060a,1px 1px 0 #121117}
+#boss-track {height:10px}
+#boss-track i {background:linear-gradient(#ce9982,#8a4148 38%,#762d38 83%)}
+.actions {grid-template-columns:repeat(5,auto);gap:5px}
+.actions button {position:relative}
+#interact,#dodge,#attack {width:55px;height:55px}
+#interact {color:#d8ccb1;background:linear-gradient(136deg,#484139,#282628);border-color:#ac9574 #60574b #171719 #71624f}
+#attack {width:64px;height:64px;color:#f8d9b6;background:linear-gradient(145deg,#745449,#492e31 58%,#30252a);border-color:#c49a76 #94715c #351f22 #927257}
+#attack svg {width:30px;height:30px}
+#dodge {color:#c8d4c3}
+#undo,#lamp {width:38px;height:38px}
+@media(hover:hover) and (pointer:fine) {
+  .actions [data-key]::after {position:absolute;bottom:2px;right:4px;content:attr(data-key);color:#c7b69b;font:9px/1 ui-monospace,monospace}
+}
+#atlas {border-color:#96816a;background:repeating-linear-gradient(0deg,transparent 0 11px,#b3a68f07 11px 12px),#252429;color:#d1c7b3;box-shadow:inset 0 0 0 3px #17171a,0 8px 0 #08080b}
+#atlas .sector {background:#25252b;color:#89847a;border-color:#54514d}
+#atlas .sector.visited {border-color:var(--tone);color:var(--tone)}
+#atlas .sector.here {background:#44372d;color:#ffdaa2}
+#atlas .sector.warden {border-color:#ae716a;color:#e39984}
+.sector.rest-stop::before {content:"";position:absolute;bottom:2px;left:3px;width:6px;height:8px;background:#e3a266;clip-path:polygon(55% 0,92% 49%,98% 73%,70% 100%,20% 89%,0 54%,31% 63%)}
+#signal-console,#tide-pool {border-color:#948677;background-color:#28292c}
+@media(max-width:700px),(max-height:470px) {
+  #vitals{gap:5px}.ember-seal{width:32px;height:38px}.ember-seal svg{width:17px;height:21px}
+  .vital-tracks{padding-top:3px}.vital.life{height:9px}.vital.breath{height:6px}
+  #satchel span {width:20px;height:21px}#satchel svg {width:15px;height:15px}
+  #open-atlas{height:34px}#satchel{top:calc(max(var(--margin),env(safe-area-inset-top)) + 38px)}
+  .actions {grid-template-columns:repeat(3,auto);grid-template-rows:31px auto;align-items:end;gap:4px}
+  #undo {grid-area:1/2;justify-self:end}#lamp {grid-area:1/3;justify-self:end}
+  #undo,#lamp {width:36px;height:31px}#undo svg,#lamp svg {width:18px;height:18px}
+  #interact {grid-area:2/1}#dodge{grid-area:2/2}#attack{grid-area:2/3}
+  #interact,#dodge{width:43px;height:44px}#attack{width:50px;height:52px}
+  #boss-panel {bottom:max(120px,env(safe-area-inset-bottom));width:min(72vw,370px)}
+}
+@media(prefers-reduced-motion:reduce){.vital i{transition:none}}
+@media(prefers-reduced-motion:reduce){#combat-cue.hurt{animation:none}#combat-cue.death,#combat-cue.victory,#combat-cue.recover{animation:none;opacity:1;background:transparent}}

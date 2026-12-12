@@ -17,7 +17,8 @@ assert(!/<\/script/i.test(js), '脚本不能包含 HTML 结束标签');
 assert(!/<\/style/i.test(css), '样式不能包含 HTML 结束标签');
 html = html.replace(scripts[0][0], () => `<script type="module">${js}</script>`)
   .replace(styles[0][0], () => `<style>${css}</style>`)
-  .replace('class="brand" href="./"', 'class="brand" href="#app"');
+  .replace('class="brand" href="./"', 'class="brand" href="#app"')
+  .replace('href="./night-block/index.html"', 'href="./public/night-block/index.html"');
 assert(!/<script\b[^>]*\bsrc=|<link\b[^>]*rel="stylesheet"/.test(html), '仍有外部入口');
 const output = path.join(root, '打开试玩.html');
 fs.writeFileSync(output, html);

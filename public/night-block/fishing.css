@@ -1,0 +1,19 @@
+#tide-pool{
+  width:min(445px,93vw);max-height:92dvh;overflow:auto;padding:12px;
+  border:2px solid #839a89;border-bottom:4px solid #354743;color:#f1d6a1;background:#253c3b;
+  box-shadow:inset 0 0 0 2px #344a46,0 10px 35px #07111391;
+}
+#tide-pool::backdrop{background:#091921b8}
+#tide-pool header{display:flex;align-items:center;gap:10px;margin:0 1px 8px}
+.tide-mark{color:#e6c086;margin-right:auto}
+.tide-catches{display:flex;align-items:center;gap:5px}
+.tide-catches span{display:flex;align-items:center;justify-content:center;gap:2px;min-width:37px;height:26px;background:#1c3031;border-bottom:1px solid #546c60}
+.tide-catches canvas{width:29px;height:18px;image-rendering:pixelated}
+.tide-catches i{font:10px ui-monospace,monospace;color:#d9d6b6}
+#tide-pool .tide-close{width:37px;height:37px}
+.tide-water{display:block;width:100%;border:2px solid #142b30;image-rendering:pixelated;touch-action:manipulation;cursor:pointer}
+#tide-pool .tide-action{width:76px;height:44px;margin:10px auto 0;color:#253034;background:#e1bf89;border-color:#edd5a5;border-bottom-color:#8b7150}
+#tide-pool[data-phase="wait"] .tide-action{color:#adc7ba;background:#344d4b;border-color:#607b70}
+#tide-pool[data-phase="bite"] .tide-action{background:#ffe39b;outline:2px solid #fff2bb;outline-offset:2px}
+#tide-pool[data-phase="caught"] .tide-action{background:#aed4bc}
+@media(max-height:390px){#tide-pool{width:min(350px,90vw);padding:6px}#tide-pool header{margin-bottom:3px}}
