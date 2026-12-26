@@ -87,7 +87,7 @@ npm run build
 
 `node tests/relics-browser.mjs` 使用本地 GitHub 响应样例检查跨年选择、空记录/断网恢复、遗物前后片段与三种去处、回看改选，以及实际交接单和回忆册下载；无需访问私人仓库或调用模型。
 
-目前 **Yongzhi Li（[@chnoorlee](https://github.com/chnoorlee)）** 已接受邀请，并以写入权限参与私有源码共创。
+目前 **[@chnoorlee](https://github.com/chnoorlee)** 已接受邀请，并以写入权限参与私有源码共创。
 
 ## 开发与设计
 
